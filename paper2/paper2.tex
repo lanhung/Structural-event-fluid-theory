@@ -1,0 +1,952 @@
+% =====================================================================
+% SEFT Paper 2 — real-data structural-carrier catalogue
+% Compile: pdflatex (3x). Figures in ./figs/
+% =====================================================================
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{graphicx}
+\graphicspath{{figs/}}
+\usepackage[round]{natbib}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+\newcommand{\kz}{k_z}
+\newcommand{\erec}{\varepsilon_{\mathrm{rec}}}
+\newcommand{\cpd}{\,\mathrm{cpd}}
+
+\title{\bfseries A spatiotemporal spectral catalogue of oceanic structural
+carriers: phase-preserving diagnostics of a 132-day moored record and
+independent geophysical fields}
+
+\author{Author One$^{1}$\thanks{Email: author@institution.edu}, \;
+Author Two$^{1,2}$\\[4pt]
+\small $^1$Department of \dots, University of \dots\\
+\small $^2$Institute of \dots}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+The companion theoretical paper of this series introduced structural event
+fluid theory (SEFT): a flow is represented as a catalogue of
+\emph{structural carriers} (SCs)---localised objects with nine measured
+attributes including carrier phase---classified by their position relative
+to dynamical manifolds in the joint wavenumber--frequency plane, with a
+falsifiable evaluation protocol $M_1$--$M_7$.  Here the pipeline meets real
+data.  Every dataset is public, fetched and SHA-256-verified by one script:
+a 132-day, hourly, 25-level upward-looking ADCP mooring record (upper
+37--421\,m; the reference deployment of an open ADCP-processing package,
+with geographic position deliberately treated as unknown), a deep
+Gulf-of-Mexico CTD cast, NCEP reanalysis air temperature, ERA-Interim
+winds, and 52 years of ERSSTv5 sea-surface temperature.  On the mooring,
+detected line-type SCs land on the astronomical tidal manifold to
+0.03--0.06\% in frequency (M2, S2, M4)---an order of magnitude inside the
+0.39\% Rayleigh resolution---while 90\% of the energy occupies the
+subinertial vortical ridge; a non-astronomical line at $0.568\cpd$ is
+flagged \textsf{mixed} and, if near-inertial, would self-locate the unknown
+mooring at $|\varphi|\!\approx\!16.5^{\circ}$.  The headline result is
+time-resolved versus static representation of the semidiurnal band:
+harmonic constants (the classical baseline) leave $\erec=0.851$, capturing
+only 28\% of in-band variance, whereas time-resolved SC amplitudes capture
+78\% ($\erec=0.471$)---a direct, budgeted quantification of the incoherent
+internal tide.  The thirteen catalogued M2 carriers have coherence quality
+$\bar\gamma=0.96$, median duration 1.9 days, and a uniform low-mode phase
+tilt ($\lambda_z$ beyond the 384-m aperture); spring--neap modulation is
+weak ($r=0.32$), consistent with the dominantly incoherent tide.  Applied
+unchanged to independent fields, the same code recovers the eastward
+synoptic ridge in NCEP data with self-calibrated steering speed
+$14.3\,\mathrm{m\,s^{-1}}$, inside the winter 850--500-hPa bracket
+$[5.9,14.7]$ from ERA-Interim, and decomposes equatorial Pacific SST into
+53\% standing (ENSO), 24\% westward and 24\% eastward interannual variance
+with a westward ridge speed of $-0.20\,[-0.30,-0.15]\,\mathrm{m\,s^{-1}}$,
+an order of magnitude below the free first-meridional-mode Rossby speed
+and therefore catalogued as \textsf{mixed}---the coupled slow SST mode.
+Cross-method catalogue agreement ($M_5$) is honestly low (Jaccard 0.26),
+diagnosing estimator-grid sensitivity as the next methodological target,
+and the interface SC reproduces the classical maximum-$N^2$ thermocline of
+the CTD cast within its own width ($34.5\pm2.6$ versus 27.5\,dbar).  All
+figures and numbers regenerate from released code and pinned public data
+with two commands.
+\end{abstract}
+
+\vspace{0.4em}
+\noindent\textbf{Keywords:} internal tides; moored ADCP; rotary spectra;
+incoherent internal tide; wavenumber--frequency analysis; data products
+
+\tableofcontents
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+% =====================================================================
+
+The companion paper of this series \citep{seft1} introduced a measurable,
+phase-preserving diagnostic framework---structural event fluid theory
+(SEFT)---and validated it on synthetic benchmarks and direct numerical
+simulations.  Its central object is the \emph{structural carrier} (SC): a
+localised entity with nine measured attributes (position, scale,
+wavevector, frequency, carrier phase, partition-weighted mass and
+momentum, activity, coherence quality), extracted from the complex
+windowed spectral coefficient $Z$ whose modulus supplies energy and whose
+argument supplies the phase that conventional power spectra destroy.
+Detected carriers are classified by their distance to dynamical manifolds
+in the joint wavenumber--frequency plane---dispersion branches for waves,
+the advection ridge for vortical motion---with an explicit \textsf{mixed}
+class for peaks that fit neither, and the whole pipeline is scored by a
+falsifiable protocol $M_1$--$M_7$.
+
+This paper takes the third step of the validation ladder defined there:
+real observations.  The question it answers is deliberately narrower than
+``is the theory true'': \emph{is the SC catalogue a useful oceanographic
+data product when produced from a single real mooring and standard public
+fields, judged against the classical analyses an oceanographer would
+otherwise run?}  The classical baselines are therefore built in throughout:
+rotary spectra \citep{gonella1972}, harmonic tidal analysis in the
+\texttt{t\_tide} tradition \citep{pawlowicz2002}, vertical-wavenumber--%
+frequency decomposition of moored profiles \citep{leaman1975}, multitaper
+spectral estimation \citep{percival1993,thomson2014}, and the
+space--time-spectral classification of geophysical wavefields pioneered by
+\citet{hayashi1971} and \citet{wheeler1999}.
+
+Three considerations shape the study design.  First, \emph{reproducibility
+before reach}: every dataset is public, small enough to pin, fetched by a
+single script that verifies SHA-256 checksums before any analysis runs
+(\S\ref{sec:data}); the deliberate cost is that the flagship mooring's
+geographic position is not embedded in its binary and is treated as
+unknown---which, it turns out, the catalogue itself can partially
+constrain.  Second, \emph{one mooring, honestly}: a single point profiler
+resolves frequency and vertical wavenumber but not horizontal wavenumber,
+so the horizontal-manifold machinery of \citet{seft1} is exercised on
+independent gridded fields (reanalysis air temperature, half a century of
+SST) where $(k,\omega)$ is available, exactly as \citet{wheeler1999} and
+\citet{randel1991} did for the atmosphere and \citet{chelton1996} for the
+ocean.  Third, \emph{metrics, not vibes}: the paper reports the protocol
+quantities---line-position skill and classification ($M_3$),
+reconstruction fidelity against budgeted baselines ($M_1$/$M_2$),
+cross-method catalogue agreement ($M_5$), and boundary skill against an
+independent CTD truth ($M_6$)---including the one that comes out poorly.
+
+\paragraph{Contributions.}
+\begin{enumerate}[label=\textbf{C\arabic*.},leftmargin=2.2em,itemsep=2pt]
+\item A fully pinned, firewall-friendly real-data stack (five public
+sources, SHA-256-verified) and the corresponding open pipeline, turning a
+raw moored-ADCP binary into a typed, phase-tagged SC catalogue with two
+commands (\S\ref{sec:data}, appendix~\ref{app:repro}).
+\item Manifold skill on real data: tidal line-type SCs at 0.03--0.06\%
+frequency error---an order of magnitude inside the Rayleigh limit---plus an
+honestly flagged \textsf{mixed} line whose near-inertial interpretation
+would self-locate the position-blind mooring at
+$|\varphi|\approx16.5^{\circ}$ (\S\ref{sec:lines}).
+\item A budgeted, baseline-anchored quantification of the incoherent
+internal tide: static harmonic constants capture 28\% of semidiurnal-band
+variance where time-resolved SC amplitudes capture 78\%
+(\S\ref{sec:recon}), with the catalogue's weak spring--neap modulation
+($r=0.32$) closing the consistency loop (\S\ref{sec:catalogue}).
+\item Transfer without retuning: the identical code recovers the
+self-calibrated synoptic steering ridge in NCEP data
+($14.3\,\mathrm{m\,s^{-1}}$, inside the independent ERA winter bracket)
+and the standing/westward/eastward decomposition of equatorial SST, where
+the $-0.20\,\mathrm{m\,s^{-1}}$ westward ridge is correctly refused a free-wave
+label (\S\ref{sec:horizontal}).
+\item Protocol integrity: the cross-method agreement metric $M_5$ is
+reported at its honest value of 0.26 with a diagnosis and an improvement
+path, and the interface-SC boundary metric $M_6$ passes within the SC's
+own width on an independent CTD cast (\S\ref{sec:m5}, \S\ref{sec:ctd}).
+\end{enumerate}
+
+% =====================================================================
+\section{Data and verification}
+\label{sec:data}
+% =====================================================================
+
+Table~\ref{tab:data} lists the five sources.  All are public, hosted on
+infrastructure reachable from restrictive research networks
+(github.com / raw.githubusercontent.com), and pinned: the release script
+\texttt{data/fetch\_data.py} downloads each file, computes its SHA-256,
+and refuses to proceed on mismatch, so every number in this paper is tied
+to byte-identical inputs.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lllll}
+\toprule
+dataset & content & span / resolution & size & SHA-256 (first 12) \\
+\midrule
+\texttt{demo.000} & moored RDI Workhorse ADCP, & 132 d, hourly; 30 bins
+ & 2.4 MB & \texttt{0a203cc725b7} \\
+ & raw binary (earth coords) & $\times$ 16 m, range 25--489 m & & \\
+\texttt{cast.cnv.gz} & SeaBird-911 CTD cast, & 0--839 dbar, 24 Hz &
+ 4.0 MB & \texttt{697f4d5a0af7} \\
+ & Gulf of Mexico & 28$^{\circ}$15$'$N 89$^{\circ}$15$'$W, 11 Jul 2012
+ & & \\
+\texttt{air\_temperature.nc} & NCEP/NCAR reanalysis $T_{\rm air}$ &
+ 2013--2014, 6-hourly, $2.5^{\circ}$ & 7.4 MB & \texttt{c606b89c3597} \\
+\texttt{eraint\_uvz.nc} & ERA-Interim $u,v,z$ at & Jan \& Jul
+ climatology, & 4.2 MB & \texttt{8f4cd0f75418} \\
+ & 200/500/850 hPa & $0.75^{\circ}$ & & \\
+\texttt{ersstv5.nc} & NOAA ERSSTv5 SST & 1970--2021, monthly, $2^{\circ}$
+ & 19 MB & \texttt{2ae53611d000} \\
+\bottomrule
+\end{tabular}
+\caption{Public data stack with pinned checksums.  Sources: the ADCP
+binary is the reference deployment shipped with the \texttt{pyadps}
+moored-ADCP processing package (CSIR--National Institute of Oceanography,
+India); the CTD cast ships with the \texttt{python-ctd} reader; the three
+gridded fields are the canonical \texttt{xarray} tutorial datasets
+(NCEP/NCAR, ECMWF ERA-Interim, NOAA ERSSTv5 originals).  Full URLs and
+checksums are hard-coded in \texttt{data/fetch\_data.py}.}
+\label{tab:data}
+\end{table}
+
+\paragraph{The flagship record.}
+Parsing the RDI binary (appendix~\ref{app:repro}) yields hourly earth-%
+coordinate velocities on 30 16-m bins from 2017-10-11 to 2018-02-20
+(3169 ensembles, 132.0 days), from an upward-looking Workhorse at
+445.5 dbar median pressure with bottom temperature $10.4^{\circ}$C.
+Standard quality control---discarding bins within the upward-looking
+side-lobe zone $r>0.93H$---leaves 25 bins spanning 37--421 m depth; the
+remaining gaps are 0.33\% of samples and are linearly interpolated in
+time.  Two honesty notes govern everything that follows.  (i) The binary
+embeds no latitude or longitude, and the distributing package's
+documentation states none; rather than guess, we treat \emph{position as
+unknown} and let the catalogue constrain it (\S\ref{sec:lines}).  The
+deployment is consistent with the multi-year slope-array programme of the
+distributing institute on the Indian continental margins
+\citep[e.g.][]{mukherjee2014}, but no result below depends on that
+attribution.  (ii) With one instrument there is no horizontal aperture:
+horizontal wavenumber is unobservable, the Doppler shift
+$\bm U\!\cdot\!\bm k_h$ cannot be evaluated peak-by-peak, and the
+frequency-domain manifolds of \S\ref{sec:methods} are used in their
+mooring form.
+
+% =====================================================================
+\section{Methods: the catalogue pipeline at a mooring}
+\label{sec:methods}
+% =====================================================================
+
+The generic pipeline---complex windowed coefficient $Z$, peak detection,
+manifold classification, nine-attribute SC tuple, evaluation protocol---is
+specified in \citet{seft1}; this section states only the mooring-specific
+estimators, all implemented in the released module \texttt{seft/ocean.py}.
+
+\paragraph{Rotary decomposition.}
+With complex velocity $w=u+iv$, the Fourier coefficient at $+\omega$
+carries the counter-clockwise and at $-\omega$ the clockwise rotary
+component \citep{gonella1972}; the per-line ratio CW/CCW is attached to
+every SC as its polarisation attribute.  Spectra are estimated three ways
+for the $M_5$ comparison: Hann-tapered depth-averaged periodogram,
+sine-taper multitaper \citep[$K=8$;][]{percival1993}, and time-averaged
+Morlet wavelet power \citep{daubechies1992,farge1992,lilly2010}.
+
+\paragraph{Frequency manifolds at a point.}
+Three manifold classes are available without horizontal aperture: the
+\emph{astronomical line manifold}---the discrete tidal frequencies fixed by
+the tide-generating potential \citep{doodson1921}, on which line-type wave
+SCs must sit irrespective of Doppler shifts because barotropic and
+phase-locked internal tides are forced at exactly these frequencies; the
+\emph{vortical ridge} $\omega\to0$, the mooring expression of the
+advection ridge, occupied by mesoscale and boundary-current variability
+\citep{taylor1938,bartello1995}; and the \emph{internal-wave band}
+$f\le|\omega|\le N$ containing the Garrett--Munk continuum
+\citep{garrett1975,muller1986,levine2002,polzin2011}.  Detected lines are
+matched to the astronomical manifold within 1.5\%; unmatched superinertial
+lines are labelled \textsf{mixed}, and---because $f=2\Omega\sin\varphi$ is
+monotone in latitude---any \textsf{mixed} line hypothesised to be
+near-inertial \citep{pollard1970,alford2016} implies
+$|\varphi|=\arcsin(\omega/2\Omega)$, with the caveat that mesoscale
+vorticity shifts the effective inertial frequency by $\zeta/2$
+\citep{kunze1985}.
+
+\paragraph{Vertical structure.}
+The two-dimensional transform of $w(z,t)$ gives the joint
+$(\kz,\omega)$ spectrum; with the convention that
+$\cos(\kz z-\omega t)$ maps to the quadrant $(\kz>0,\omega>0)$, upward
+phase propagation occupies the $(+,+)/(-,-)$ quadrant pair and, for linear
+internal waves, implies \emph{downward} energy propagation
+\citep{leaman1975}.  Band-integrated quadrant asymmetries and per-SC
+vertical wavenumbers (least-squares slope of unwrapped demodulation phase
+across depth) inherit this convention, subject to the aperture limit: a
+384-m span cannot resolve $|\lambda_z|$ beyond roughly twice its aperture,
+and tilts implying longer wavelengths are reported as
+``low-mode/aperture-limited''.
+
+\paragraph{Time-resolved carriers by complex demodulation.}
+For each line frequency $f_0$ the band content is demodulated,
+$A_{\pm}(z,t)=\mathrm{LP}[\,w\,e^{\mp 2\pi i f_0 t}\,]$, with an exact
+zero-phase spectral Gaussian low-pass of half-width 0.03--0.07 cpd (an IIR
+filter is numerically unreliable at relative bandwidths of $10^{-3}$ and
+is not used).  Connected regions of $|A|$ above $1.5\times$ its median
+become SCs; each records centroid $(\bar t,\bar z)$, extents
+$(\sigma_t,\sigma_z)$, activity $\int|A|^2$, carrier phase $\theta=\arg A$
+at the centroid, vertical wavenumber $\kz$ from the phase--depth slope,
+the resulting energy-direction flag, and coherence quality
+$\gamma=|\langle e^{i\arg A}\rangle|$ over the blob.  This is the
+catalogue analogue of classical demodulation analysis
+\citep{thomson2014}, upgraded to objects with phase.
+
+\paragraph{Baselines.}
+Harmonic analysis with constant complex amplitudes at the same line set
+(the \texttt{t\_tide} model class; \citealp{pawlowicz2002}) is the static
+baseline for reconstruction; best-$M$ Fourier truncation is the
+non-parametric one; classical maximum-$N^2$ thermocline detection is the
+$M_6$ baseline on the CTD cast, against the multi-scale interface SC
+(scale-stable maximum of smoothed $N^2$, whose cross-scale spread is the
+interface width attribute).
+
+% =====================================================================
+\section{Results}
+\label{sec:results}
+% =====================================================================
+
+\subsection{The record and its energy partition}
+\label{sec:record}
+
+Figure~\ref{fig:record} shows the 132-day field.  A low-pass at 0.5 cpd
+splits it into a subinertial component carrying \textbf{91.1\%} of the
+variance---an energetic, vertically sheared boundary-current-like flow
+with reversals on 20--60-day time scales---and a superinertial residual in
+which banded, vertically coherent tidal currents are visible by eye.  In
+catalogue terms the record is \emph{vortical-ridge dominated}: the
+advection ridge is not a curiosity here but nine-tenths of the signal,
+and every wave-band statement below concerns the remaining tenth.  This
+partition frames the reconstruction analysis of \S\ref{sec:recon}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{p1_record.png}
+\caption{The flagship record.  (a) Hourly zonal velocity on 25 quality-%
+controlled bins (37--421 m) for 132 days.  (b) Subinertial ($<0.5$ cpd)
+component: 91.1\% of the variance.  (c) Superinertial residual containing
+the tidal and internal-wave bands analysed below.  Gaps (0.33\%) are
+interpolated.}
+\label{fig:record}
+\end{figure}
+
+\subsection{Line-type carriers on the astronomical manifold ($M_3$)}
+\label{sec:lines}
+
+Figure~\ref{fig:manifold} and table~\ref{tab:lines} give the frequency-%
+domain catalogue.  Twelve lines are detected blind; five match the
+astronomical manifold, and their precision is the first headline:
+\textbf{M2 at 0.06\%, S2 at 0.03\% and M4 at 0.05\% frequency error},
+roughly an order of magnitude inside the Rayleigh resolution of a 132-day
+record ($1/T=0.0076\cpd$, i.e.\ 0.39\% at M2).  Sub-bin peak precision of
+this kind is exactly what a line-type SC should deliver: its frequency
+attribute is a manifold coordinate, not a bin index.  The diurnal line at
+$0.9997\cpd$ sits 0.24\% from P1 but is physically the unresolved
+K1/P1 cluster---their separation ($0.0054\cpd$) is below the Rayleigh
+limit, so the catalogue correctly reports one carrier where harmonic
+analysis would fit two aliased ones.  M6 appears at 1.10\% error,
+marginal, and is retained with its larger $\delta$ as its confidence
+attribute.
+
+The remaining lines exercise the honesty machinery.  Five superinertial
+peaks (2.86--4.06$\cpd$, excluding M4) match no astronomical line within
+1.5\% and are labelled \textsf{mixed}: in this strongly sheared
+environment they are plausibly Doppler- or vorticity-shifted harmonics and
+interaction tones, and the catalogue refuses to force a name on them.
+Most interesting is the line at $\mathbf{0.568\cpd}$ (period 42.3 h):
+non-astronomical, subdiurnal, CW/CCW $=0.53$.  If interpreted as the
+near-inertial peak \citep{pollard1970,alford2016}, $f=0.568\cpd$ implies
+$|\varphi|=16.5^{\circ}$---a concrete, falsifiable self-localisation of a
+mooring whose position the data file does not disclose, and one consistent
+with the distributing institute's low-latitude slope arrays
+\citep{mukherjee2014}.  Two caveats keep this a hypothesis rather than a
+claim: the rotary ratio is not the strong CW dominance expected of pure
+northern-hemisphere near-inertial motion (barotropic tidal ellipses and
+boundary-trapped variability contaminate the rotary sense at a slope
+mooring), and vorticity shifts $f_{\rm eff}=f+\zeta/2$ \citep{kunze1985}
+blur the latitude inversion in a record whose subinertial flow is this
+strong.  The line at $1.787\cpd$ is likewise \textsf{mixed}; its formal
+near-inertial latitude ($63^{\circ}$) is dynamically inconsistent with
+$10.4^{\circ}$C water at 445 m and is rejected, illustrating how
+catalogue attributes cross-check one another.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{rrlrrll}
+\toprule
+$f$ (cpd) & period (h) & line & $f_{\rm astr}$ & error & CW/CCW & label \\
+\midrule
+0.5680 & 42.25 & -- & -- & -- & 0.53 & \textsf{mixed} (NI?
+$\Rightarrow|\varphi|{=}16.5^{\circ}$) \\
+0.9997 & 24.01 & K1/P1 & 0.9973 & 0.24\% & 0.60 & wave: tide (unresolved
+cluster) \\
+1.7873 & 13.43 & -- & -- & -- & 0.77 & \textsf{mixed} \\
+1.9312 & 12.43 & M2 & 1.9323 & \textbf{0.06\%} & 0.11 & wave: tide \\
+1.9994 & 12.00 & S2 & 2.0000 & \textbf{0.03\%} & 0.71 & wave: tide \\
+2.8552 & 8.41 & -- & -- & -- & 1.51 & \textsf{mixed} \\
+3.5973 & 6.67 & -- & -- & -- & 0.75 & \textsf{mixed} \\
+3.6807 & 6.52 & -- & -- & -- & 1.37 & \textsf{mixed} \\
+3.7791 & 6.35 & -- & -- & -- & 0.56 & \textsf{mixed} \\
+3.8624 & 6.21 & M4 & 3.8645 & \textbf{0.05\%} & 2.05 & wave: tide \\
+4.0593 & 5.91 & -- & -- & -- & 2.19 & \textsf{mixed} \\
+5.7330 & 4.19 & M6 & 5.7968 & 1.10\% & 0.82 & wave: tide (marginal) \\
+\bottomrule
+\end{tabular}
+\caption{Blind line catalogue of the depth-mean rotary spectrum ($M_3$).
+Astronomical matches within 1.5\%; the Rayleigh limit of the record is
+0.39\% at M2.  The subinertial ridge (90.3\% of total energy) is a
+continuum, not a line, and is catalogued as ridge energy rather than
+forced into this table.}
+\label{tab:lines}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{p2_manifold.png}
+\caption{Frequency-domain manifold at the mooring.  (a) Depth-mean rotary
+spectrum (CW red, CCW blue; grey: independent multitaper estimate) with
+detected lines marked---green on the astronomical manifold, orange
+\textsf{mixed}; dotted verticals are astronomical frequencies.  (b)
+Frequency errors of the matched lines against the Rayleigh limit: M2, S2
+and M4 land an order of magnitude inside it.}
+\label{fig:manifold}
+\end{figure}
+
+\subsection{Vertical-propagation quadrants}
+\label{sec:kzomega}
+
+The joint $(\kz,\omega)$ spectrum (figure~\ref{fig:kzomega}) applies the
+\citet{leaman1975} quadrant diagnostic catalogue-wide.  Band-integrated
+asymmetries are modest: the M2 band carries \textbf{55.4\%} of its energy
+in the downward-propagating (upward-phase) quadrants, the diurnal band
+50.3\%, the $0.568\cpd$ band 45.7\%.  Near-symmetry at the semidiurnal
+frequency is the expected signature of a mooring near its own generation
+site---on-slope conversion radiates both upward and downward---in contrast
+to the strongly downward-dominated near-inertial quadrants of open-ocean
+storm-forced records \citep{leaman1975,alford2016}.  The asymmetry
+attribute thus carries genuine dynamical information even when it is
+small.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{p3_kzomega.png}
+\caption{(a) Joint $(\kz,\omega)$ spectrum of the 132-day record;
+quadrants encode vertical phase sense, and for internal waves upward
+phase means downward energy \citep{leaman1975}.  (b) Band-integrated
+downward-energy fractions: near-symmetric at M2 (55\%), consistent with
+on-slope generation.}
+\label{fig:kzomega}
+\end{figure}
+
+\subsection{The time-resolved M2 catalogue}
+\label{sec:catalogue}
+
+Complex demodulation at the M2 frequency turns the stationary line into a
+population of carriers (figure~\ref{fig:catalogue}): \textbf{13 SCs} over
+132 days, median duration $\sigma_t=1.9$ days, mean coherence quality
+$\bar\gamma=0.96$, amplitudes peaking near 100 m depth.  Two attributes
+deserve scrutiny.  The per-SC vertical wavelengths have median
+$|\lambda_z|\approx2000$ m---far beyond the 384-m aperture---so the phase
+tilt is a low-mode/barotropic signature whose magnitude is aperture-%
+limited; the tilt \emph{sign} is uniform across all 13 carriers (formally
+upward energy), a weak but consistent low-mode asymmetry that a taller
+aperture would be needed to confirm, and we report it as such rather than
+as a propagation result.  Second, the spring--neap test: regressing the
+combined semidiurnal envelope onto the 14.77-day M2--S2 beat yields only
+$r=\mathbf{0.32}$.  A phase-locked, astronomically forced internal tide
+would beat strongly; the weakness of the modulation is the time-domain
+face of the result quantified next---most of this band is not
+phase-locked.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{p4_m2catalogue.png}
+\caption{The M2 carrier catalogue.  (a) Demodulated amplitude $|A|(z,t)$
+with the 13 SC centroids (marker size $\propto$ activity); all carriers
+share the same weak low-mode phase-tilt sign (aperture-limited).
+(b) Depth-mean semidiurnal envelope against the M2--S2 beat: $r=0.32$,
+i.e.\ weak spring--neap locking.  (c) Per-SC vertical wavelengths,
+median $|\lambda_z|\approx2$ km $\gg$ aperture.  (d) Coherence quality,
+$\bar\gamma=0.96$.}
+\label{fig:catalogue}
+\end{figure}
+
+\subsection{Reconstruction: time-resolved carriers versus harmonic
+constants ($M_1$, $M_2$)}
+\label{sec:recon}
+
+Figure~\ref{fig:recon} is the paper's headline.  The superinertial field
+is represented three ways at stated parameter budgets: classical harmonic
+constants (constant complex amplitude per line and depth,
+\texttt{t\_tide} model class), SEFT time-resolved SCs (demodulated
+amplitudes, two scalars per bin per 16.7-day resolution cell per rotary
+component), and best-$M$ Fourier truncation.  Full-field errors fall from
+$0.985\to0.965$ (harmonic, 1--6 lines) and $0.959\to0.888$ (SEFT), with
+SEFT strictly nesting and beating the static model at every line count;
+Fourier needs $8\times10^4$ scalars to reach $\erec=0.49$ because the
+target is dominated by broadband continuum that no line model should
+chase.
+
+The physically sharp comparison restricts to the semidiurnal band
+(1.83--2.06 cpd), where line models are supposed to live:
+\begin{equation}
+\erec^{\rm band}(\text{harmonic, M2+S2})=\mathbf{0.851}
+\qquad\text{vs}\qquad
+\erec^{\rm band}(\text{SEFT, M2+S2})=\mathbf{0.471}.
+\label{eq:headline}
+\end{equation}
+Static constants capture $1-0.851^2=28\%$ of in-band variance; the
+time-resolved catalogue captures $78\%$.  The 50-point gap \emph{is} the
+incoherent internal tide---the part of the semidiurnal signal whose
+amplitude and phase wander under mesoscale refraction and variable
+stratification and which harmonic analysis provably cannot represent
+\citep{colosi2006,nash2012}.  At this slope mooring the incoherent
+fraction ($\sim$72\% of band variance) dominates, consistent with the
+weak spring--neap locking of \S\ref{sec:catalogue} and with the energetic
+subinertial environment of \S\ref{sec:record}.  The catalogue does not
+merely fit better: its per-carrier $(\bar t,\bar z,\sigma_t,\gamma)$
+attributes say \emph{when and where} the tide decohered, which is the
+information a predictability assessment needs \citep{nash2012}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{p5_reconstruction.png}
+\caption{Reconstruction on 132 days of real data.  (a) Error versus
+parameter budget for harmonic constants, SEFT time-resolved SCs, and
+best-$M$ Fourier on the superinertial field; SEFT nests and beats the
+static model at every line set.  In the semidiurnal band the contrast is
+$\erec=0.851$ (harmonic) versus $0.471$ (SEFT): 28\% versus 78\% of
+in-band variance, a direct quantification of the incoherent internal
+tide.  (b) A 12-day window at 150 m: the six-line SEFT reconstruction
+tracks the amplitude-modulated observed tide.}
+\label{fig:recon}
+\end{figure}
+
+\subsection{Cross-method agreement ($M_5$): an honest miss}
+\label{sec:m5}
+
+Protocol metric $M_5$ asks whether the catalogue is an objective property
+of the data or an artefact of one estimator: the top-ten line sets from
+the Hann periodogram, sine multitaper and Morlet wavelet are matched in
+frequency and scored by Jaccard overlap (figure~\ref{fig:jaccard}).  The
+result is poor: mean off-diagonal Jaccard \textbf{0.26} over the line band
+($>0.4$ cpd; 0.24 over all frequencies).  The matrix is diagnostic: the
+two Fourier-grid methods agree at 0.36 while each overlaps the wavelet at
+only 0.20--0.22, and inspection shows why---the strong astronomical lines
+are found by all three, but the log-spaced wavelet grid places broad
+continuum maxima at frequencies the linear grids never nominate, and a
+ten-line quota forces continuum bumps into every list.  $M_5$ is doing its
+job: it flags that line extraction below the continuum level is
+estimator-sensitive, and it prescribes the fix (match on the joint
+attribute set including bandwidth and $\gamma$, not frequency alone, and
+exempt continuum-class peaks from line matching).  We report the metric
+at face value rather than tuning it upward.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{p6_jaccard.png}
+\caption{$M_5$ cross-method agreement.  (a) Line-band Jaccard matrix:
+mean off-diagonal 0.26---honestly low.  (b) The three estimators' line
+sets: astronomical lines are common to all; disagreement concentrates in
+continuum-level peaks, identifying the improvement path.}
+\label{fig:jaccard}
+\end{figure}
+
+\subsection{The same code on independent horizontal fields}
+\label{sec:horizontal}
+
+A catalogue method earns trust by transferring without retuning.
+Figure~\ref{fig:horizontal} applies the identical $(k,\omega)$ pipeline of
+\citet{seft1}---now with genuine horizontal aperture---to two unrelated
+public fields.
+
+\emph{Synoptic ridge with self-calibrated steering
+(NCEP).}  Two years of 6-hourly reanalysis air temperature along
+$45^{\circ}$N show the classic eastward storm-track ridge
+\citep{hayashi1971,randel1991}.  Ridge-slope self-calibration returns
+$\hat U=\mathbf{14.3\,m\,s^{-1}}$.  The independent check uses ERA-Interim
+climatological zonal winds at the same latitude: the estimate falls
+inside the January 850--500-hPa bracket $[5.9,14.7]\,\mathrm{m\,s^{-1}}$
+(July: $[3.5,10.4]$), i.e.\ at upper-winter mid-tropospheric steering
+values, exactly where eddy phase speeds belong \citep{randel1991}.  The
+Doppler machinery validated synthetically in \citet{seft1} thus calibrates
+itself correctly on a real geophysical wavefield against an independent
+reanalysis.
+
+\emph{Equatorial SST: a ridge that is correctly not a free wave
+(ERSST).}  Fifty-two years of monthly equatorial Pacific SST anomalies
+decompose, in the interannual band, into \textbf{53\% standing}
+($k\approx0$; the ENSO seesaw), \textbf{24\% westward and 24\% eastward}
+travelling variance.  A power-weighted fit to the westward ridge (the
+top-40 elements carry 97\% of westward-band power) gives
+$c=\mathbf{-0.20}\,[-0.30,-0.15]\,\mathrm{m\,s^{-1}}$---an order of
+magnitude slower than the free first-meridional-mode Rossby speed
+($-c_1/3\approx-0.93\,\mathrm{m\,s^{-1}}$ for $c_1=2.8$).  Off the free
+manifold by this margin, the ridge is catalogued \textsf{mixed}, and that
+is the correct physics: slow westward SST propagation at these speeds is
+the signature of air--sea-coupled SST modes rather than free waves, the
+same regime in which observed extratropical Rossby ridges depart from
+classical theory \citep{chelton1996,killworth1997}.  The \textsf{mixed}
+class, introduced in \citet{seft1} as a guard against forced labels, here
+performs its intended scientific function on half a century of
+observations.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{p7_horizontal.png}
+\caption{Transfer to independent fields.  (a) NCEP $45^{\circ}$N
+$(k,\omega)$ spectrum: eastward synoptic ridge with self-calibrated
+$\hat U=14.3\,\mathrm{m\,s^{-1}}$, inside the independent ERA-Interim
+winter 850--500-hPa bracket.  (b) ERSST equatorial Pacific: standing ENSO
+core (53\%) plus a westward ridge at $-0.20\,\mathrm{m\,s^{-1}}$, an order
+of magnitude off the free $n{=}1$ Rossby line and therefore
+\textsf{mixed}---the coupled slow SST mode.}
+\label{fig:horizontal}
+\end{figure}
+
+\subsection{Interface SC versus the classical thermocline ($M_6$)}
+\label{sec:ctd}
+
+The boundary metric is exercised on the independent CTD cast
+(figure~\ref{fig:ctd}).  The classical thermocline---the raw maximum of
+$N^2$---sits at 27.5 dbar; the interface SC (scale-stable maximum across
+4--32-dbar smoothing, with the cross-scale spread as its width attribute)
+sits at $\mathbf{34.5\pm2.6}$ dbar.  The 7-dbar offset is comparable to
+the interface's own measured width and to the separation between the
+sharp shallow spike and the broader main pycnocline of a Gulf-of-Mexico
+summer profile: the SC reports the scale-robust interface, the raw
+maximum reports the sharpest wiggle, and the two together bracket the
+physically meaningful transition.  $M_6$ passes at the
+within-one-width level on real data.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{p8_ctd.png}
+\caption{$M_6$ on the Gulf-of-Mexico cast.  (a, b) Temperature and
+salinity.  (c) $N^2$ with the classical maximum (27.5 dbar) and the
+multi-scale interface SC ($34.5\pm2.6$ dbar): agreement within the SC's
+own width.}
+\label{fig:ctd}
+\end{figure}
+
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+% =====================================================================
+
+\subsection{Protocol scoreboard}
+
+Table~\ref{tab:scoreboard} consolidates the metric outcomes.  Three pass
+cleanly on real data, one passes with a stated aperture limitation, and
+one fails informatively---which is what a falsifiable protocol is for.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{llll}
+\toprule
+metric & quantity & value & verdict \\
+\midrule
+$M_3$ & tidal-line frequency error & 0.03--0.06\% (Rayleigh 0.39\%) &
+pass \\
+$M_3$ & forced-label avoidance & 6/12 lines \textsf{mixed}, incl.\
+self-consistency & pass \\
+ & & rejection of the $63^{\circ}$ NI reading & \\
+$M_1/M_2$ & in-band variance captured & 78\% (SEFT) vs 28\% (harmonic) &
+pass \\
+$M_5$ & cross-method Jaccard & 0.26 & \textbf{fail (informative)} \\
+$M_6$ & interface vs max-$N^2$ & 7.0 dbar $\approx$ SC width
+($\pm2.6$) & pass \\
+-- & vertical-propagation flag & sign uniform, $|\lambda_z|>$ aperture &
+aperture-limited \\
+-- & Doppler self-calibration & $14.3\in[5.9,14.7]$ m s$^{-1}$ (winter) &
+pass (independent data) \\
+\bottomrule
+\end{tabular}
+\caption{Evaluation-protocol outcomes on real data.  $M_4$ and $M_7$
+(event kernels and forecasts) are the subject of the third paper of the
+series and are not claimed here.}
+\label{tab:scoreboard}
+\end{table}
+
+\subsection{What the catalogue adds at one mooring}
+
+Against the analyses an oceanographer would run anyway, the additions are
+concrete.  Relative to harmonic analysis, the catalogue carries the
+incoherent tide---72\% of semidiurnal-band variance here---as first-class,
+time-stamped objects rather than as residual, and equation
+\eqref{eq:headline} prices the difference.  Relative to band-pass
+filtering, every band object arrives with phase, polarisation, vertical
+wavenumber, coherence quality and a confidence-graded type label, so that
+statements like ``13 semidiurnal events, median 1.9 days,
+$\bar\gamma=0.96$, uniform low-mode tilt'' replace a wiggly envelope.
+Relative to rotary spectra alone, the line/ridge/\textsf{mixed} typology
+plus the astronomical manifold turns peak lists into classified physics,
+including the latitude constraint of \S\ref{sec:lines} that no classical
+single-mooring product emits.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+(i) \emph{Unknown position} is handled honestly but costs physics: $f$ is
+hypothesised, not known, so the internal-wave band edges and any
+$f$-dependent polarisation test remain conditional.  (ii) \emph{Single
+component of the polarisation tensor}: classification uses $(u,v)$ only;
+the cross-spectral tensor over $(u,v,w,\rho')$ promised in \citet{seft1}
+awaits a mooring with collocated density.  (iii) \emph{Vertical
+aperture}: 384 m cannot resolve the low-mode $\kz$ this record is
+dominated by; the uniform tilt sign is reported, not interpreted.
+(iv) \emph{Barotropic contamination} of rotary sense at a slope mooring
+weakens the CW/CCW attribute as an $f$-sign discriminator.
+(v) \emph{$M_5=0.26$} stands until the matching attributes are upgraded;
+the diagnosis in \S\ref{sec:m5} is specific enough to act on.
+(vi) The horizontal-field demonstrations use reanalysis and blended SST
+products, i.e.\ observation-constrained fields rather than raw
+instruments; their role is transfer testing of the $(k,\omega)$
+machinery, and the conclusions drawn there (steering bracket,
+slow-mode speed) are anchored to independent literature values.
+
+\subsection{Relation to prior space--time spectral oceanography}
+
+The intellectual lineage is explicit: progressive/retrogressive
+decomposition \citep{hayashi1971}, equatorial wavenumber--frequency
+classification against linear manifolds \citep{wheeler1999}, phase-speed
+spectra of transients \citep{randel1991}, altimetric Rossby ridges and
+their theoretical refinement \citep{chelton1996,killworth1997}, rotary and
+$(\kz,\omega)$ analysis of moorings \citep{gonella1972,leaman1975}, and
+wave--vortex separation in $(k,\omega)$ for modern model output
+\citep{torres2018,buhler2014}.  What this paper adds to that lineage is
+not a new spectrum but a new \emph{product layer} on top of all of them:
+localised, phase-tagged, confidence-labelled objects with a published
+falsification protocol, produced by one open pipeline from pinned public
+bytes.
+
+% =====================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+% =====================================================================
+
+The third tier of the SEFT validation ladder---real observations---closes
+its minimal loop.  From a 132-day moored record whose position is not even
+known, the open pipeline produced a catalogue whose line-type carriers sit
+on the astronomical manifold to 0.03--0.06\%, whose \textsf{mixed} class
+both flagged the unexplained and self-located the mooring at
+$|\varphi|\approx16.5^{\circ}$ under the near-inertial hypothesis, and
+whose time-resolved semidiurnal carriers captured 78\% of in-band variance
+where harmonic constants capture 28\%---a budgeted measurement of the
+incoherent internal tide, cross-validated by weak spring--neap locking.
+The same code, untouched, recovered the synoptic steering ridge of a
+reanalysis inside an independent wind bracket and refused---correctly---to
+call the $-0.20\,\mathrm{m\,s^{-1}}$ equatorial SST ridge a free wave.
+One protocol metric failed at 0.26 and is reported as such, with its
+repair specified.
+
+The catalogue is therefore offered as what the companion paper promised:
+a useful new ocean data product, not a verified theory.  The two open
+fronts are mapped.  Methodologically: multivariate polarisation,
+attribute-based $M_5$ matching, and arrays with horizontal aperture so the
+Doppler and wave--vortex machinery runs at sea as it already does on
+gridded fields.  Dynamically: event kernels and forecast skill
+($M_4$, $M_7$) on records long and tall enough to track fusion, fission
+and decoherence of the carriers this paper has shown can be measured.
+
+\paragraph{Acknowledgements.}
+[To be completed.]  We thank the maintainers of the open datasets and
+packages on which this study runs: the \texttt{pyadps} project
+(CSIR--NIO) for the reference mooring record, the \texttt{python-ctd}
+project for the CTD cast, and the \texttt{xarray} project for the
+NCEP/NCAR, ERA-Interim and NOAA ERSSTv5 tutorial extracts.
+
+\paragraph{Declaration of interests.} The authors report no conflict of
+interest.
+
+% =====================================================================
+\appendix
+
+\section{Reproducibility}
+\label{app:repro}
+
+Two commands regenerate every figure and number:
+\texttt{python data/fetch\_data.py} (download + SHA-256 verification +
+binary-to-netCDF conversion) and \texttt{python
+experiments/paper2\_run.py all} ($\approx$3 minutes, one core); all quoted
+values are written to \texttt{paper2/results\_paper2.json} by the same
+run.  The RDI parser is \texttt{dolfyn} 1.3.0, which predates NumPy 2.0
+and SciPy 1.14; the fetch script installs documented shims (restoring
+\texttt{np.NaN}-class aliases and \texttt{scipy.integrate.cumtrapz})
+rather than pinning old libraries, so the stack runs on current
+scientific Python.  Quality control: side-lobe cut $r>0.93H$ for the
+upward-looking geometry (25 of 30 bins retained), 0.33\% temporal gaps
+linearly interpolated, demodulation by exact spectral Gaussian low-pass
+(IIR filters are numerically unreliable at the $10^{-3}$ relative
+bandwidths of tidal lines).  Code: \texttt{github.com/[org]/seft}
+(MIT; archived DOI on acceptance).
+
+% =====================================================================
+\begin{thebibliography}{40}
+\setlength{\itemsep}{1pt}
+
+\bibitem[Alford \emph{et~al.}(2016)]{alford2016}
+Alford, M.~H., MacKinnon, J.~A., Simmons, H.~L. \& Nash, J.~D. 2016
+Near-inertial internal gravity waves in the ocean. \emph{Annu. Rev. Mar.
+Sci.} \textbf{8}, 95--123.
+
+\bibitem[Author(2026)]{seft1}
+Author, A. 2026 Structural event fluid theory: a measurable,
+phase-preserving framework for instantaneous wave--vortex diagnostics and
+event-level prediction. \emph{Submitted} (Part 1 of this series).
+
+\bibitem[Bartello(1995)]{bartello1995}
+Bartello, P. 1995 Geostrophic adjustment and inverse cascades in rotating
+stratified turbulence. \emph{J. Atmos. Sci.} \textbf{52}, 4410--4428.
+
+\bibitem[Bretherton \& Garrett(1968)]{bretherton1968}
+Bretherton, F.~P. \& Garrett, C. J.~R. 1968 Wavetrains in inhomogeneous
+moving media. \emph{Proc. R. Soc. Lond.} A \textbf{302}, 529--554.
+
+\bibitem[B\"uhler \emph{et~al.}(2014)]{buhler2014}
+B\"uhler, O., Callies, J. \& Ferrari, R. 2014 Wave--vortex decomposition
+of one-dimensional ship-track data. \emph{J. Fluid Mech.} \textbf{756},
+1007--1026.
+
+\bibitem[Chelton \& Schlax(1996)]{chelton1996}
+Chelton, D.~B. \& Schlax, M.~G. 1996 Global observations of oceanic
+Rossby waves. \emph{Science} \textbf{272}, 234--238.
+
+\bibitem[Colosi \& Munk(2006)]{colosi2006}
+Colosi, J.~A. \& Munk, W. 2006 Tales of the venerable Honolulu tide
+gauge. \emph{J. Phys. Oceanogr.} \textbf{36}, 967--996.
+
+\bibitem[Daubechies(1992)]{daubechies1992}
+Daubechies, I. 1992 \emph{Ten Lectures on Wavelets}. SIAM.
+
+\bibitem[Doodson(1921)]{doodson1921}
+Doodson, A.~T. 1921 The harmonic development of the tide-generating
+potential. \emph{Proc. R. Soc. Lond.} A \textbf{100}, 305--329.
+
+\bibitem[Farge(1992)]{farge1992}
+Farge, M. 1992 Wavelet transforms and their applications to turbulence.
+\emph{Annu. Rev. Fluid Mech.} \textbf{24}, 395--458.
+
+\bibitem[Ferrari \& Wunsch(2009)]{ferrari2009}
+Ferrari, R. \& Wunsch, C. 2009 Ocean circulation kinetic energy:
+reservoirs, sources, and sinks. \emph{Annu. Rev. Fluid Mech.}
+\textbf{41}, 253--282.
+
+\bibitem[Gabor(1946)]{gabor1946}
+Gabor, D. 1946 Theory of communication. \emph{J. Inst. Electr. Eng.}
+\textbf{93}, 429--457.
+
+\bibitem[Garrett \& Munk(1975)]{garrett1975}
+Garrett, C. \& Munk, W. 1975 Space--time scales of internal waves: a
+progress report. \emph{J. Geophys. Res.} \textbf{80}, 291--297.
+
+\bibitem[Gonella(1972)]{gonella1972}
+Gonella, J. 1972 A rotary-component method for analysing meteorological
+and oceanographic vector time series. \emph{Deep-Sea Res.} \textbf{19},
+833--846.
+
+\bibitem[Hayashi(1971)]{hayashi1971}
+Hayashi, Y. 1971 A generalized method of resolving disturbances into
+progressive and retrogressive waves by space Fourier and time
+cross-spectral analyses. \emph{J. Meteor. Soc. Japan} \textbf{49},
+125--128.
+
+\bibitem[Killworth \emph{et~al.}(1997)]{killworth1997}
+Killworth, P.~D., Chelton, D.~B. \& de~Szoeke, R.~A. 1997 The speed of
+observed and theoretical long extratropical planetary waves. \emph{J.
+Phys. Oceanogr.} \textbf{27}, 1946--1966.
+
+\bibitem[Kunze(1985)]{kunze1985}
+Kunze, E. 1985 Near-inertial wave propagation in geostrophic shear.
+\emph{J. Phys. Oceanogr.} \textbf{15}, 544--565.
+
+\bibitem[Leaman \& Sanford(1975)]{leaman1975}
+Leaman, K.~D. \& Sanford, T.~B. 1975 Vertical energy propagation of
+inertial waves: a vector spectral analysis of velocity profiles.
+\emph{J. Geophys. Res.} \textbf{80}, 1975--1978.
+
+\bibitem[Levine(2002)]{levine2002}
+Levine, M.~D. 2002 A modification of the Garrett--Munk internal wave
+spectrum. \emph{J. Phys. Oceanogr.} \textbf{32}, 3166--3181.
+
+\bibitem[Lien \& M\"uller(1992)]{lien1992}
+Lien, R.-C. \& M\"uller, P. 1992 Normal-mode decomposition of small-scale
+oceanic motions. \emph{J. Phys. Oceanogr.} \textbf{22}, 1583--1595.
+
+\bibitem[Lilly \& Olhede(2010)]{lilly2010}
+Lilly, J.~M. \& Olhede, S.~C. 2010 On the analytic wavelet transform.
+\emph{IEEE Trans. Inf. Theory} \textbf{56}, 4135--4156.
+
+\bibitem[Mallat \& Zhang(1993)]{mallat1993}
+Mallat, S.~G. \& Zhang, Z. 1993 Matching pursuits with time--frequency
+dictionaries. \emph{IEEE Trans. Signal Process.} \textbf{41}, 3397--3415.
+
+\bibitem[Mukherjee \emph{et~al.}(2014)]{mukherjee2014}
+Mukherjee, A., Shankar, D., Fernando, V., Amol, P., Aparna, S.~G.,
+Fernandes, R., Michael, G.~S., Khalap, S.~T., Satelkar, N.~P., Agarvadekar,
+Y., Gaonkar, M.~G., Tari, A.~P., Kankonkar, A. \& Vernekar, S. 2014
+Observed seasonal and intraseasonal variability of the East India Coastal
+Current on the continental slope. \emph{J. Earth Syst. Sci.}
+\textbf{123}, 1197--1232.
+
+\bibitem[M\"uller \emph{et~al.}(1986)]{muller1986}
+M\"uller, P., Holloway, G., Henyey, F. \& Pomphrey, N. 1986 Nonlinear
+interactions among internal gravity waves. \emph{Rev. Geophys.}
+\textbf{24}, 493--536.
+
+\bibitem[Nash \emph{et~al.}(2012)]{nash2012}
+Nash, J.~D., Kelly, S.~M., Shroyer, E.~L., Moum, J.~N. \& Duda, T.~F.
+2012 Are any coastal internal tides predictable? \emph{Oceanography}
+\textbf{25}(2), 80--95.
+
+\bibitem[Pawlowicz \emph{et~al.}(2002)]{pawlowicz2002}
+Pawlowicz, R., Beardsley, B. \& Lentz, S. 2002 Classical tidal harmonic
+analysis including error estimates in MATLAB using T\_TIDE.
+\emph{Comput. Geosci.} \textbf{28}, 929--937.
+
+\bibitem[Percival \& Walden(1993)]{percival1993}
+Percival, D.~B. \& Walden, A.~T. 1993 \emph{Spectral Analysis for
+Physical Applications}. Cambridge University Press.
+
+\bibitem[Pollard \& Millard(1970)]{pollard1970}
+Pollard, R.~T. \& Millard, R.~C. 1970 Comparison between observed and
+simulated wind-generated inertial oscillations. \emph{Deep-Sea Res.}
+\textbf{17}, 813--821.
+
+\bibitem[Polzin \& Lvov(2011)]{polzin2011}
+Polzin, K.~L. \& Lvov, Y.~V. 2011 Toward regional characterizations of
+the oceanic internal wavefield. \emph{Rev. Geophys.} \textbf{49},
+RG4003.
+
+\bibitem[Randel \& Held(1991)]{randel1991}
+Randel, W.~J. \& Held, I.~M. 1991 Phase speed spectra of transient eddy
+fluxes and critical layer absorption. \emph{J. Atmos. Sci.} \textbf{48},
+688--697.
+
+\bibitem[Taylor(1938)]{taylor1938}
+Taylor, G.~I. 1938 The spectrum of turbulence. \emph{Proc. R. Soc. Lond.}
+A \textbf{164}, 476--490.
+
+\bibitem[Thomson \& Emery(2014)]{thomson2014}
+Thomson, R.~E. \& Emery, W.~J. 2014 \emph{Data Analysis Methods in
+Physical Oceanography}, 3rd edn. Elsevier.
+
+\bibitem[Torres \emph{et~al.}(2018)]{torres2018}
+Torres, H.~S., Klein, P., Menemenlis, D., Qiu, B., Su, Z., Wang, J.,
+Chen, S. \& Fu, L.-L. 2018 Partitioning ocean motions into balanced
+motions and internal gravity waves: a modeling study in anticipation of
+future space missions. \emph{J. Geophys. Res. Oceans} \textbf{123},
+8084--8105.
+
+\bibitem[Vallis(2017)]{vallis2017}
+Vallis, G.~K. 2017 \emph{Atmospheric and Oceanic Fluid Dynamics}, 2nd
+edn. Cambridge University Press.
+
+\bibitem[Wheeler \& Kiladis(1999)]{wheeler1999}
+Wheeler, M. \& Kiladis, G.~N. 1999 Convectively coupled equatorial waves:
+analysis of clouds and temperature in the wavenumber--frequency domain.
+\emph{J. Atmos. Sci.} \textbf{56}, 374--399.
+
+\end{thebibliography}
+
+\end{document}

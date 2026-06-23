@@ -1,0 +1,1481 @@
+% =====================================================================
+% Structural Event Fluid Theory — Paper 1 (framework + synthetic/DNS)
+% Compile: pdflatex (3x). Figures expected in ./figs/
+% =====================================================================
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{graphicx}
+\graphicspath{{figs/}}
+\usepackage[round]{natbib}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}{Proposition}[section]
+\newtheorem{corollary}{Corollary}[section]
+\newtheorem{definition}{Definition}[section]
+\newtheorem{remark}{Remark}[section]
+\theoremstyle{definition}
+\newtheorem{closure}{Model closure}[section]
+
+\newcommand{\xv}{\bm{x}}
+\newcommand{\kv}{\bm{k}}
+\newcommand{\uv}{\bm{u}}
+\newcommand{\Uv}{\bm{U}}
+\newcommand{\ev}{\hat{\bm{e}}}
+\newcommand{\disp}{\Omega}
+\newcommand{\wt}{\tilde{\omega}}
+\newcommand{\erec}{\varepsilon_{\mathrm{rec}}}
+\newcommand{\SC}{\mathfrak{C}}
+
+\title{\bfseries Structural event fluid theory: a measurable, phase-preserving
+framework for instantaneous wave--vortex diagnostics and event-level
+prediction}
+
+\author{Author One$^{1}$\thanks{Email: author@institution.edu}, \;
+Author Two$^{1,2}$\\[4pt]
+\small $^1$Department of \dots, University of \dots\\
+\small $^2$Institute of \dots}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Reynolds-type averaging maps every instantaneous flow realisation onto a
+mean field and single-point second moments, and this map is provably
+many-to-one: the positions and carrier phases of all coherent structures lie
+in its degenerate fibre.  We formalise this \emph{averaging blindness} as a
+fibre-degeneracy theorem and confirm it numerically to machine precision,
+then construct a diagnostic layer that retains exactly the information the
+average destroys.  The framework---structural event fluid theory
+(SEFT)---represents a flow as a catalogue of \emph{structural carriers}:
+localised objects with nine measured attributes (position, scale,
+wavevector, frequency, carrier phase, partition-weighted mass and momentum,
+activity, coherence quality) extracted from the complex windowed space--time
+spectral coefficient $Z(\xv,t;\kv,\omega)$, whose modulus supplies energy
+and whose argument supplies the phase that averaging discards.  In the joint
+$(\kv,\omega)$ plane, linear waves occupy the dispersion manifold
+$\wt=\pm\disp(\kv)$ and vortical motion the advection ridge $\wt\approx0$;
+the normalised distance to these manifolds yields an objective
+wave/vortex/mixed classification that reduces to the classical normal-mode
+decomposition in the linear limit and degrades gracefully---with quantified
+AUROC---under nonlinearity.  The background flow needed for the Doppler
+correction is self-calibrated from the slope of the advection ridge.
+Validation combines truth-known synthetic benchmarks, sensor-array and
+noise stress tests that expose aliasing exactly where a sampling theorem
+predicts, and two direct numerical simulations.  Phase-preserving matching
+pursuit attains a reconstruction error of $0.40$ at a budget of $576$
+scalars where a proper-orthogonal-decomposition representation requires
+$\sim\!10^4$ scalars; in a Kelvin--Helmholtz simulation the measured growth
+rate matches \citet{michalke1964} within $7.7\%$ and three independent
+estimators date the pairing event consistently; merger times of co-rotating
+vortex pairs are forecast \emph{at $t=0$} and verified in two of three
+parameter sets, the third missing by $12\%$ and exposing the
+Reynolds-number dependence of the merging criterion.  SEFT is presented as
+a proof-of-concept diagnostic framework with explicit validity conditions,
+seven falsifiable metrics, and open-source code, not as a replacement for
+Navier--Stokes modelling.
+\end{abstract}
+
+\vspace{0.5em}
+\noindent\textbf{Keywords:} coherent structures; wave--vortex decomposition;
+time--frequency analysis; vortex pairing; matching pursuit; event prediction
+
+\tableofcontents
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+% =====================================================================
+
+\subsection{Motivation: what averaging destroys}
+
+A century after \citet{reynolds1895}, the decomposition
+$\uv=\bar\uv+\uv'$ remains the default lens through which turbulent and
+wave-bearing flows are observed, modelled and reported.  Its strengths are
+well known; its cost is stated less often in precise terms.  The map from an
+instantaneous realisation to the pair (mean field, single-point Reynolds
+stresses) is \emph{many-to-one}, and the degenerate directions of this map
+are not exotic: they are the positions and carrier phases of every coherent
+structure in the flow.  Two realisations whose vortices and wave packets sit
+in entirely different places can share identical means and identical
+stresses (theorem~\ref{thm:blindness} below; the statement is elementary,
+but we have not found it isolated as an explicit result).  For any task that
+asks \emph{where} a structure is now, \emph{which way} a packet is
+propagating, or \emph{when} two vortices will merge---tasks central to
+ocean observing systems, to mixing prediction and to the interpretation of
+sparse mooring arrays \citep{wunsch2004,ferrari2009}---the averaged
+description is blind by construction.
+
+This paper develops and tests a diagnostic layer designed to retain exactly
+the discarded information.  We call it \emph{structural event fluid theory}
+(SEFT).  Three commitments define it.  First, the kinematic arena is the
+joint space--time/wavenumber--frequency domain $(\xv,t;\kv,\omega)$: spatial
+wavenumber alone cannot separate a wave from a vortex of the same scale,
+whereas the joint plane separates them onto distinct manifolds.  Second, the
+primitive data object is the \emph{complex} windowed spectral coefficient
+$Z$, not its modulus: the phase $\arg Z$ is precisely the quantity that
+averaging destroys and that reconstruction and short-range phase forecasting
+require.  Third, every claim is attached to a measurable quantity and a
+falsification clause, so that the framework can fail informatively.
+
+\subsection{Relation to existing methods}
+\label{sec:positioning}
+
+Each ingredient of SEFT has a mature ancestry, and we state at the outset
+what is and is not new.
+
+\emph{Coherent-structure detection.}  Pointwise vortex criteria
+($Q$, $\lambda_2$, swirling strength;
+\citealp{hunt1988,jeong1995,zhou1999}) and the broader programme of
+educing organised motion \citep{brown1974,hussain1986,robinson1991}
+identify structures in full fields but assign neither frequency content nor
+carrier phase, and presuppose gradients that sparse observations rarely
+provide.  Lagrangian coherent structures \citep{haller2000,haller2015}
+characterise transport skeletons from trajectories; they answer a different
+question (material transport) and require densely resolved velocity data.
+
+\emph{Wave--vortex decomposition.}  In rotating stratified flow the linear
+normal modes split, for each $\kv$, into two inertia--gravity branches
+$\wt=\pm\disp(\kv)$ and one vortical (potential-vorticity) branch $\wt=0$
+\citep{bartello1995,smith2002}; oceanographic practice separates the two
+classes through normal-mode projection \citep{lien1992}, through
+frequency--wavenumber spectra of simulations and ship tracks
+\citep{buhler2014,torres2018}, or statistically through the
+Garrett--Munk continuum \citep{garrett1975,muller1986,polzin2011}.  These
+methods are global or statistical: they partition energy but do not return
+individual, localised, phase-tagged objects, and most require either full
+vertical profiles or long stationary records.
+
+\emph{Modal decompositions.}  POD \citep{lumley1967,berkooz1993} is the
+optimal linear basis per mode; DMD \citep{schmid2010,rowley2009} fits a
+best linear evolution operator; SPOD \citep{towne2018} extracts
+statistically converged space--time modes from stationary ensembles.  All
+three return \emph{global, empirical} modes: a single localised packet that
+merely translates already excites a continuum of them, the modes carry no
+intrinsic position/scale/phase parameters, and SPOD presupposes
+stationarity that transient events violate.  We use POD, DMD and Fourier
+truncation as quantitative baselines throughout
+\S\ref{sec:exp-recon}--\ref{sec:exp-kh}.
+
+\emph{Time--frequency analysis.}  Gabor and wavelet analysis
+\citep{gabor1946,daubechies1992,farge1992}, analytic ridge extraction
+\citep{lilly2010}, the Wigner distribution and Cohen's class
+\citep{wigner1932,ville1948,cohen1989}, and matching pursuit
+\citep{mallat1993} supply the estimation machinery we adopt wholesale.
+What they do not supply is the fluid-dynamical layer: dispersion-manifold
+classification, Doppler self-calibration, conservation anchors, event
+grammar, or an evaluation protocol tied to flow physics.
+
+\emph{The claim of this paper} is therefore not a new individual tool.  It
+is the \emph{integration}---we believe for the first time in one
+falsifiable pipeline---of (i) the joint $(\xv,t;\kv,\omega)$ representation
+with an explicit complex-coefficient/phase pathway, (ii) a catalogue of
+localised structural carriers with nine measured attributes and
+type-specific conservation anchors, (iii) an objective
+wave/vortex/\emph{mixed} classification by manifold distance with stated
+validity conditions and graceful degradation, (iv) phase-preserving
+reconstruction benchmarked per parameter against POD/DMD/Fourier, (v) an
+event grammar (transport, fusion, fission, decoherence) whose
+criterion-crossings yield \emph{forecasts in advance of the event}, and
+(vi) a seven-metric protocol ($M_1$--$M_7$) with explicit falsification
+clauses.  The framework is offered as a proof of concept on synthetic and
+DNS data; real-ocean deployment, the calibration of event kernels, and any
+kinetic-theory superstructure are deliberately left open
+(\S\ref{sec:discussion}).
+
+\subsection{Contributions and outline}
+
+\begin{enumerate}[label=\textbf{C\arabic*.},leftmargin=2.2em,itemsep=2pt]
+\item A fibre-degeneracy theorem making averaging blindness precise, with
+numerical confirmation at machine precision
+(\S\ref{sec:blindness}, \S\ref{sec:exp-recon}).
+\item The complex-coefficient kinematics $Z\!\to\!(|Z|^2,\arg Z)$ and a
+conditional anti-blindness proposition; phase-preserving matching pursuit
+outperforms parameter-matched POD/DMD/Fourier baselines by one to two
+orders of magnitude in information budget (\S\ref{sec:kinematics},
+\S\ref{sec:exp-recon}).
+\item A manifold-distance classifier with explicit validity conditions and
+a mixed/unresolved class; coincidence with normal-mode decomposition in the
+linear limit; vectorial Doppler self-calibration from the advection ridge;
+AUROC $\geq0.90$ maintained up to strong synthetic nonlinearity
+(\S\ref{sec:manifold}, \S\ref{sec:exp-degradation}).
+\item Sampling constraints for sensor arrays, including an anti-aliasing
+margin demonstrated where out-of-band energy folds into the resolvable
+domain (\S\ref{sec:sampling}, \S\ref{sec:exp-array}).
+\item Event-level diagnostics validated on DNS: Kelvin--Helmholtz growth
+within $7.7\%$ of \citet{michalke1964}; pairing-event onset dated
+consistently by three estimators; vortex-merger forecasts issued at $t=0$
+verified in-band in two of three parameter sets, with interval widths
+reported and the third case exposing the Reynolds-number dependence of the
+criterion (\S\ref{sec:events}, \S\ref{sec:exp-kh}--\ref{sec:exp-merger}).
+\end{enumerate}
+
+Section~\ref{sec:blindness} states the blindness theorem.
+Section~\ref{sec:kinematics} develops the kinematics; \S\ref{sec:sampling}
+the sampling constraints; \S\ref{sec:events} the event layer;
+\S\ref{sec:metrics} the evaluation protocol.  Section~\ref{sec:experiments}
+reports the numerical programme.  Section~\ref{sec:discussion} compares
+capabilities with existing methods and lists limitations.  All code is
+released (appendix~\ref{app:code}).
+
+% =====================================================================
+\section{Averaging blindness made precise}
+\label{sec:blindness}
+% =====================================================================
+
+Let $\mathcal{U}$ be the space of velocity fields on a domain
+$D\times[0,T]$ and define the Reynolds representation map
+\begin{equation}
+\mathfrak{R}:\;\uv \;\longmapsto\;
+\bigl(\bar\uv(\xv),\;\overline{u_i'u_j'}(\xv)\bigr),
+\label{eq:Rmap}
+\end{equation}
+where the overbar denotes the averaging operator in use (temporal, or
+spatial along a homogeneous direction).
+
+\begin{theorem}[Fibre degeneracy of the Reynolds map]
+\label{thm:blindness}
+Suppose the flow is statistically homogeneous in a direction $x$ and the
+average in \eqref{eq:Rmap} is taken along $x$ (or in time for a
+statistically stationary record).  For every shift $s$ define
+$\uv_s(x,z,t)\equiv\bar\uv(z)+\uv'(x-s,z,t)$.  Then
+$\mathfrak{R}[\uv_s]=\mathfrak{R}[\uv_0]$ for all $s$, so the fibre
+$\mathfrak{R}^{-1}(\bar\uv,\overline{u'u'})$ contains a continuous family
+of distinct realisations, and the instantaneous $L^2$ distance between
+members of the same fibre reaches
+$\sqrt{2}\,\|\uv'\|_2\,[1-C(s)]^{1/2}\to\sqrt{2}\,\|\uv'\|_2$
+as the shift exceeds the fluctuation correlation length ($C$ is the
+normalised spatial autocorrelation).
+\end{theorem}
+
+The two-line proof is given in appendix~\ref{app:proof}; the content is
+that \emph{knowing the mean and the stresses constrains the instantaneous
+fluctuation field's direction in state space not at all}---only its
+second-moment envelope.  Structure positions and carrier phases span the
+fibre.
+
+\begin{corollary}
+\label{cor:antiblind}
+Any representation that is injective on structure-dominated fields up to a
+controlled residual must retain, per structure, at least its position and
+its carrier phase.  These are the first and fifth attributes of the
+structural carrier defined in \S\ref{sec:sc}, and the reconstruction error
+$\erec$ of \S\ref{sec:recon} measures how far a given catalogue is from
+achieving this.
+\end{corollary}
+
+Section~\ref{sec:exp-recon} confirms the theorem numerically: shifting the
+fluctuations of a synthetic shear-layer snapshot by $s=97$ grid points
+changes the mean and variance profiles by at most $1.8\times10^{-15}$ and
+$1.9\times10^{-16}$ (machine precision) while the two realisations differ
+instantaneously by $142\%$ of the fluctuation norm.
+
+% =====================================================================
+\section{Kinematic framework}
+\label{sec:kinematics}
+% =====================================================================
+
+\subsection{Joint spectral representation and the complex coefficient}
+\label{sec:Z}
+
+Spatial wavenumber alone cannot separate an internal wave from a vortex of
+the same wavelength; their distinction lives in frequency.  The kinematic
+arena is therefore the joint domain
+\begin{equation}
+\Gamma \;=\;
+\underbrace{\mathbb{R}^3_{\xv}\times\mathbb{R}_t}_{\text{space--time}}
+\;\times\;
+\underbrace{\mathbb{R}^3_{\kv}\times\mathbb{R}_\omega}_{\text{wavenumber--frequency}},
+\label{eq:gamma}
+\end{equation}
+an eight-dimensional space organised in four variable groups (we avoid the
+loose shorthand ``4-D phase space'').
+
+Two representation levels are used and kept distinct throughout.  At the
+exact level, the space--time Wigner--Ville distribution of a (complex
+analytic) signal $u$,
+\begin{equation}
+\mathcal{W}_u(\xv,t;\kv,\omega)=
+\int\!\!\int u\!\left(\xv+\tfrac{\bm r}{2},t+\tfrac{\tau}{2}\right)
+u^{*}\!\left(\xv-\tfrac{\bm r}{2},t-\tfrac{\tau}{2}\right)
+e^{-i(\kv\cdot\bm r-\omega\tau)}\,\mathrm{d}^3\bm r\,\mathrm{d}\tau,
+\label{eq:wigner}
+\end{equation}
+satisfies exact marginals but may be negative
+\citep{wigner1932,ville1948,cohen1989}; real signals are first mapped to
+their analytic representation.  Exact statements (marginals, covariance)
+are made at this level only.
+
+All data products live at the estimation level, built on the
+\emph{complex windowed coefficient}
+\begin{equation}
+\boxed{\;
+Z(\xv,t;\kv,\omega)=\int\!\!\int u(\xv',t')\,
+g\!\Bigl(\tfrac{\xv'-\xv}{\sigma_x}\Bigr)
+h\!\Bigl(\tfrac{t'-t}{\sigma_t}\Bigr)
+e^{-i(\kv\cdot\xv'-\omega t')}\,\mathrm{d}^3\xv'\,\mathrm{d}t'
+\;}
+\label{eq:Z}
+\end{equation}
+with smooth windows $g,h$.  Two derived objects play complementary roles:
+\begin{equation}
+S(\xv,t;\kv,\omega)=|Z|^2\;\;(\text{energy, peaks, coherence}),
+\qquad
+\theta(\xv,t;\kv,\omega)=\arg Z\;\;(\text{phase: reconstruction,
+forecasting}).
+\label{eq:SandTheta}
+\end{equation}
+The order matters: the modulus destroys phase, so any pipeline that quotes
+only power spectra has already re-entered the blind fibre of
+theorem~\ref{thm:blindness}.  Resolution obeys the uncertainty relations
+$\Delta x_i\,\Delta k_i\geq\tfrac12$ and
+$\Delta t\,\Delta\omega\geq\tfrac12$; ``instantaneous'' in this paper means
+a windowed estimate at the uncertainty floor
+$\Delta t\sim1/(2\Delta\omega)$, which is finer than a record-long average
+by the factor $T/\Delta t\gg1$ but is not a mathematical instant.  For
+multivariate data $(u,v,w,\rho',\dots)$, \eqref{eq:Z} applies per component
+and the natural generalisation is the cross-spectral tensor
+$Z_a Z_b^{*}$, whose polarisation relations sharpen the classification
+below; the experiments of this paper use single-component fields and we
+flag the tensor extension as future work (\S\ref{sec:limitations}).
+
+\subsection{Dispersion manifolds and the wave/vortex/mixed classifier}
+\label{sec:manifold}
+
+For rotating stratified Boussinesq flow linearised about rest, each
+wavevector carries three normal modes \citep{bartello1995,smith2002}: two
+inertia--gravity branches and one vortical (PV) branch,
+\begin{equation}
+\wt\in\{+\disp(\kv),\,-\disp(\kv),\,0\},\qquad
+\disp(\kv)=\sqrt{\frac{N^2k_h^2+f^2k_z^2}{|\kv|^2}},
+\label{eq:branches}
+\end{equation}
+where $\wt=\omega-\Uv\!\cdot\!\kv$ is the intrinsic frequency after Doppler
+correction by the local mean flow $\Uv$.  In the $(\kv,\wt)$ plane the wave
+branches form the \emph{dispersion manifold} and the PV branch the
+\emph{advection ridge}: vortical structures are swept by the background
+flow \citep{taylor1938}, so in the laboratory frame they populate
+$\omega\approx\Uv\!\cdot\!\kv$.
+
+\begin{definition}[Manifold distance and type]
+\label{def:classifier}
+For a detected spectral peak with attributes $(\kv_\alpha,\omega_\alpha)$
+and local frequency resolution $\Delta\omega$, define
+\begin{equation}
+\delta_\alpha^{(b)}=
+\frac{\bigl|\wt_\alpha-\disp_b(\kv_\alpha)\bigr|}{\Delta\omega},
+\qquad b\in\{\text{wave}^{+},\text{wave}^{-},\text{vortex}\},
+\label{eq:delta}
+\end{equation}
+with $\disp_{\mathrm{vortex}}\equiv0$.  The type is
+$b^\ast=\arg\min_b\delta_\alpha^{(b)}$ with confidence
+$\delta_\alpha=\min_b\delta_\alpha^{(b)}$, \emph{except} that the peak is
+labelled \textsf{mixed} (equivalently nonlinear/unresolved) whenever
+\begin{equation}
+\delta_\alpha>\delta_{\mathrm{mix}}
+\quad\text{or}\quad
+\delta_\alpha/\max_b\delta_\alpha^{(b)}>r_{\mathrm{mix}},
+\label{eq:mixed}
+\end{equation}
+with defaults $\delta_{\mathrm{mix}}=3$, $r_{\mathrm{mix}}=0.6$ (too far
+from every manifold, or ambiguously close to two).
+\end{definition}
+
+\begin{remark}[Validity conditions]
+\label{rmk:validity}
+The classifier is exact in the linear, statistically homogeneous limit,
+where it coincides with the normal-mode projection of
+\citet{bartello1995}; its windowed form extends that decomposition to
+inhomogeneous, transient fields one structure at a time.  Its stated
+validity conditions are: (i) local stationarity and homogeneity within the
+analysis window; (ii) $\Uv$ approximately uniform across the window;
+(iii) WKB scale separation between carrier and envelope; (iv) resolvable
+peaks (\S\ref{sec:sampling}).  Under strong nonlinearity the manifolds
+broaden and the correct statement is conditional: \emph{within
+linear-to-weakly-nonlinear windows the distance \eqref{eq:delta} is a
+reliable type label; beyond, $\delta_\alpha$ degrades into a continuous
+mixing/nonlinearity indicator}, and the \textsf{mixed} class prevents
+forced labelling.  Section~\ref{sec:exp-degradation} quantifies this
+degradation with ROC analysis.
+\end{remark}
+
+\subsection{Doppler self-calibration}
+\label{sec:doppler}
+
+Classification needs $\Uv$, which is often unmeasured.  The advection ridge
+itself supplies it: vortical peaks obey $\omega\approx\Uv\!\cdot\!\kv$, so
+$\Uv$ is the gradient of the ridge in the $(\kv,\omega)$ plane,
+\begin{equation}
+\Uv=\frac{\partial\omega}{\partial\kv}\Big|_{\text{ridge}}
+\qquad\Longleftrightarrow\qquad
+\Uv=\arg\min_{\bm V}\sum_{\alpha\in\text{ridge}}
+\bigl(\omega_\alpha-\bm V\!\cdot\!\kv_\alpha\bigr)^2,
+\label{eq:doppler}
+\end{equation}
+estimated robustly (RANSAC-style slope scan, then least squares over
+inliers).  A one-dimensional array measures only the along-array projection
+$\Uv\!\cdot\!\hat{\bm a}$; the full vector requires ridge points spanning
+multiple $\kv$ directions, i.e.\ a multi-axis array, after which
+\eqref{eq:doppler} is a standard linear least-squares problem.  The
+procedure fails informatively when no low-intrinsic-frequency ridge exists
+(few vortical structures, or strongly varying $\Uv$ within the window); the
+fallback is direct current measurement or a climatological prior, and the
+inlier count and residual of \eqref{eq:doppler} quantify whether
+self-calibration succeeded.  In the truth-known benchmark of
+\S\ref{sec:exp-classify} the method recovers $U$ to $2.6\%$ with no
+external current meter.
+
+\subsection{Structural carriers}
+\label{sec:sc}
+
+\begin{definition}[Structural carrier]
+\label{def:sc}
+A structural carrier (SC) is a localised, finite-lifetime, internally
+organised, trackable, exchanging entity, parameterised by nine measured
+attributes,
+\begin{equation}
+\SC_\alpha=\bigl(\xv_\alpha,\ \sigma_\alpha,\ \kv_\alpha,\ \omega_\alpha,\
+\theta_\alpha,\ m_\alpha,\ \bm p_\alpha,\ \mathcal{A}_\alpha,\
+\gamma_\alpha\bigr),
+\label{eq:tuple}
+\end{equation}
+read from the peak structure of $Z$: position and scale from the envelope,
+$(\kv_\alpha,\omega_\alpha)$ from the peak coordinates, the carrier phase
+$\theta_\alpha=\arg Z$ at the peak, activity
+$\mathcal{A}_\alpha=\mathcal{E}_\alpha\,Q(\gamma_\alpha)$ from the
+integrated peak energy times a coherence quality factor
+$Q(\gamma)\in[Q_{\min},1]$, and $\gamma_\alpha\in[0,1]$ from one minus the
+normalised spectral entropy of the peak region.  (We write $Q$ rather than
+$\Gamma$ for the quality factor to keep $\Gamma_\alpha$ free for
+circulation below.)
+\end{definition}
+
+\paragraph{Partition of unity and effective bookkeeping.}
+SC supports overlap.  With influence kernels
+$\chi_\alpha(\xv)=\exp[-|\xv-\xv_\alpha|^2/2\sigma_\alpha^2]$ and a
+background kernel $\chi_{\mathrm{bg}}>0$, the weights
+\begin{equation}
+w_\alpha(\xv)=\frac{\chi_\alpha(\xv)}
+{\sum_\beta\chi_\beta(\xv)+\chi_{\mathrm{bg}}(\xv)},
+\qquad
+\sum_\alpha w_\alpha+w_{\mathrm{bg}}\equiv1,
+\label{eq:partition}
+\end{equation}
+allocate every point exactly once.  The mass and momentum entries are then
+\emph{support-weighted effective bookkeeping quantities},
+$m_\alpha=\int\rho_0\,w_\alpha\,\mathrm{d}V$ and
+$\bm p_\alpha=\int\rho\uv\,w_\alpha\,\mathrm{d}V$: shares of background
+fluid assigned to the structure for budget closure, \emph{not} material
+mass owned by it.  Waves do not carry mass like particles; the
+particle-like reading is explicitly disavowed.
+
+\paragraph{Type-specific conservation anchors.}
+The dynamically natural invariants differ by type and are emitted with the
+catalogue.  For wave-type SCs,
+\begin{equation}
+\mathcal{N}_\alpha=\frac{\mathcal{A}_\alpha}{|\wt_\alpha|}
+\quad(\text{wave action; defined for wave types only, with the
+$|\cdot|$ guarding the branch sign}),
+\qquad
+\bm P^{\mathrm{ps}}_\alpha=\kv_\alpha\,\mathcal{N}_\alpha,
+\label{eq:waveanchors}
+\end{equation}
+with $\mathrm{d}\mathcal{N}_\alpha/\mathrm{d}t\approx0$ along rays in
+slowly varying media \citep{bretherton1968,whitham1974}; the velocity
+polarisation $\ev(\kv_\alpha;b^\ast)$ follows from the linear polarisation
+relations of the identified branch and is derived, not stored.
+$\mathcal{N}$ is \emph{not} evaluated for vortical or \textsf{mixed} SCs,
+whose $\wt\approx0$ would make it singular; their anchors are instead the
+partition-weighted circulation, potential-vorticity anomaly and enstrophy,
+\begin{equation}
+\Gamma_\alpha=\int\omega_z\,w_\alpha\,\mathrm{d}A,\qquad
+q'_\alpha,\qquad
+\mathcal{Z}_\alpha=\int\omega_z^2\,w_\alpha\,\mathrm{d}A,
+\label{eq:vortexanchors}
+\end{equation}
+with $\Gamma_\alpha$ conserved in the inviscid limit (Kelvin) and additive
+under fusion.  Conservation checks and event-kernel calibration use the
+type anchors; the universal $(m,\bm p,\mathcal{A})$ layer serves
+cross-type projection and global budgets.
+
+\subsection{Phase-preserving reconstruction and conditional anti-blindness}
+\label{sec:recon}
+
+\begin{definition}[Reconstruction operator]
+\label{def:recon}
+Given a catalogue $\{\SC_\alpha\}$, the reconstructed field superposes
+carrier templates,
+\begin{equation}
+\mathcal{R}[\{\SC_\alpha\}](\xv,t)=\sum_\alpha a_\alpha\,
+e^{-|\xv-\xv_\alpha|^2/4\sigma_\alpha^2}
+\cos\!\bigl(\kv_\alpha\!\cdot\!(\xv-\xv_\alpha)
+-\omega_\alpha(t-t_\alpha)+\theta_\alpha\bigr)\,
+\ev(\kv_\alpha;b^\ast_\alpha),
+\label{eq:recon}
+\end{equation}
+with amplitudes tied to $\mathcal{A}_\alpha$ and Gaussian-vortex templates
+replacing plane carriers for vortical types.
+\end{definition}
+
+\begin{proposition}[Conditional anti-blindness]
+\label{prop:antiblind}
+If the field is structure-dominated---its best $M$-term approximation
+error $\sigma_M(\uv)$ in a Gabor-type dictionary is small for
+$M\ll N_{\mathrm{dof}}$---then the catalogue reconstruction satisfies
+\begin{equation}
+\erec\equiv\frac{\|\uv-\mathcal{R}[\{\SC_\alpha\}]\|_2}{\|\uv\|_2}
+\;\leq\;C_1\,\frac{\sigma_M(\uv)}{\|\uv\|_2}+C_2\,\epsilon_{\mathrm{est}},
+\label{eq:recbound}
+\end{equation}
+with constants set by dictionary coherence and $\epsilon_{\mathrm{est}}$
+the attribute estimation error; greedy matching pursuit converges to the
+best-$M$-term rate up to such constants \citep{mallat1993}.  The catalogue
+retains exactly the fibre coordinates of theorem~\ref{thm:blindness}
+(positions, phases), which is why \eqref{eq:recbound} can be small where
+any moment-based representation cannot.
+\end{proposition}
+
+The proposition is conditional and honest: for fully developed structure-free
+turbulence $\sigma_M$ is not small and the SC representation degrades to
+Fourier-like efficiency; $\erec$ is measurable (metric $M_1$), so the claim
+is falsifiable.  Section~\ref{sec:exp-recon} quantifies \eqref{eq:recbound}
+against POD, DMD and Fourier baselines, including a shuffled-position
+control isolating the value of position-plus-phase information.
+
+% =====================================================================
+\section{Sampling constraints for arrays}
+\label{sec:sampling}
+% =====================================================================
+
+The classifier requires \emph{simultaneous} resolution of $\kv$ and
+$\omega$, which neither a single point record (only $\omega$) nor a single
+synoptic section (only $\kv$) provides.  For an array of aperture $L$,
+sensor spacing $d$, record length $T$ and sampling interval $\Delta t$, the
+resolvable rectangle is
+\begin{equation}
+\frac{2\pi}{L}\lesssim|k|\leq\frac{\pi}{d},
+\qquad
+\frac{2\pi}{T}\lesssim|\omega|\leq\frac{\pi}{\Delta t},
+\label{eq:resolvable}
+\end{equation}
+with resolutions $\Delta k\approx2\pi/L$, $\Delta\omega\approx2\pi/T$, and
+each carrier additionally bounded by the uncertainty cells of
+\S\ref{sec:Z}.  Three-component $\kv$ requires aperture along three axes.
+Two practical corollaries matter for what follows.  First, internal-wave
+classification needs $T\gtrsim2\pi/f$ and $\Delta t\leq\pi/N$ so that the
+physical band $f\leq|\wt|\leq N$ fits inside \eqref{eq:resolvable}.
+Second---and this is the bite of \eqref{eq:resolvable} in
+practice---energy \emph{outside} the rectangle does not vanish; it aliases
+into it.  Components within $\sim\!10\%$ of the Nyquist wavenumber, or
+out-of-band components folding to $k_{\mathrm{alias}}=2\pi/d-k$, corrupt
+in-band peaks, so array design needs an explicit anti-aliasing margin.
+Section~\ref{sec:exp-array} shows both effects on cue.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.78,every node/.style={font=\small}]
+\draw[-{Stealth},thick] (0,0)--(9.4,0) node[anchor=north]{$|k|$};
+\draw[-{Stealth},thick] (0,0)--(0,5.4) node[anchor=east]{$|\omega|$};
+\fill[blue!10] (1.4,1.0) rectangle (8.2,4.6);
+\draw[blue!60!black,very thick] (1.4,1.0) rectangle (8.2,4.6);
+\node[blue!60!black] at (4.8,2.8) {\textbf{resolvable domain}};
+\draw[dashed](1.4,0)--(1.4,1.0); \node[anchor=north] at (1.4,0){$2\pi/L$};
+\draw[dashed](8.2,0)--(8.2,1.0); \node[anchor=north] at (8.2,0){$\pi/d$};
+\draw[dashed](0,1.0)--(1.4,1.0); \node[anchor=east] at (0,1.0){$2\pi/T$};
+\draw[dashed](0,4.6)--(1.4,4.6); \node[anchor=east] at (0,4.6){$\pi/\Delta t$};
+\draw[gray,dotted,thick](1.4,1.7)--(8.2,1.7);
+\node[gray,anchor=west] at (6.3,1.92){$|\omega|=f$};
+\draw[gray,dotted,thick](1.4,4.0)--(8.2,4.0);
+\node[gray,anchor=west] at (6.3,4.22){$|\omega|=N$};
+\draw[red!70,thick](2.0,1.45) rectangle (2.8,2.05);
+\node[red!70,anchor=west,align=left] at (2.9,1.75)
+ {single-SC uncertainty cell\\$\Delta x\,\Delta k\geq\tfrac12,\
+ \Delta t\,\Delta\omega\geq\tfrac12$};
+\draw[-{Stealth},orange!80!black,thick](8.9,2.6)--(7.9,2.6);
+\node[orange!80!black,anchor=west,align=left] at (8.45,3.1)
+ {out-of-band\\energy aliases in};
+\end{tikzpicture}
+\caption{Resolvable domain \eqref{eq:resolvable} set by array geometry
+$(L,d)$ and record $(T,\Delta t)$.  Wave--vortex classification requires the
+physical band $f\leq|\wt|\leq N$ to fit inside; out-of-band energy folds
+into the rectangle (aliasing), motivating an explicit margin
+(\S\ref{sec:exp-array}).}
+\label{fig:resolvable}
+\end{figure}
+
+% =====================================================================
+\section{Event-level diagnostics}
+\label{sec:events}
+% =====================================================================
+
+The catalogue evolves.  Between observations each SC propagates along rays,
+$\dot\xv_\alpha=\partial\omega/\partial\kv$,
+$\dot\kv_\alpha=-\partial\omega/\partial\xv$, with WKB phase
+$\dot\theta_\alpha=\kv_\alpha\!\cdot\!\bm c_g-\omega_\alpha$ (vortical
+types reduce to advection, $\dot\xv_\alpha=\Uv$), and decays through a
+molecular channel $D_{\mathrm{mol}}=2\nu|\kv|^2$ (exact) plus a structural
+channel (modelled).  Discrete transitions are organised by a minimal
+grammar of three event types beyond transport---\emph{fusion}
+($\SC_\alpha+\SC_\beta\to\SC_\gamma$), \emph{fission}
+($\SC_\alpha\to\sum_i\SC_i$) and \emph{decoherence}
+($\gamma_\alpha\!\downarrow$, structure returns to background).  Their
+trigger criteria and product rules are \emph{model closures}, stated as
+such:
+
+\begin{closure}[Fusion criterion and products]
+\label{cl:fusion}
+Fusion is triggered when carriers approach in both physical and spectral
+space, $|\xv_\alpha-\xv_\beta|<R_{\mathrm{f}}(\sigma_\alpha,\sigma_\beta)$
+and $|\kv_\alpha-\kv_\beta|<\Delta k_{\mathrm{f}}$; products obey
+$\Gamma_\gamma=\Gamma_\alpha+\Gamma_\beta$ (vortical),
+$\bm p_\gamma=\bm p_\alpha+\bm p_\beta$, energy bookkeeping with
+$\Delta Q\geq0$ to the background.  For co-rotating vortex pairs the
+trigger specialises to the empirical critical core-to-separation ratio
+$a/b=\chi_c$ with $\chi_c\simeq0.22$--$0.25$
+\citep{meunier2002,cerretelli2003,ledizes2002}.
+\end{closure}
+
+\begin{definition}[Event-counting cascade indicator]
+\label{def:cascade}
+With fission and fusion event rates $R_{\mathrm{fiss}}(|\kv|,t)$ and
+$R_{\mathrm{fuse}}(|\kv|,t)$ counted from the tracked catalogue, define
+\begin{equation}
+\Pi_{\mathrm{ev}}(|\kv|,t)\;=\;R_{\mathrm{fiss}}-R_{\mathrm{fuse}}.
+\label{eq:cascadeind}
+\end{equation}
+$\Pi_{\mathrm{ev}}>0$ indicates fission-dominated (forward) and
+$\Pi_{\mathrm{ev}}<0$ fusion-dominated (inverse) transfer
+\citep{kraichnan1967}.  We emphasise that \eqref{eq:cascadeind} is an
+\emph{event-counting diagnostic}, not the spectral energy flux: the latter
+also weighs per-event energy, wavenumber displacement and background
+dissipation.  The indicator's value is that its ingredients are countable
+objects rather than statistical residues of the nonlinear term.
+\end{definition}
+
+\paragraph{Criterion-crossing forecasts.}
+Because triggers are crossings of slowly evolving measurables, events can
+be forecast \emph{before they occur} by extrapolating known evolution
+laws.  Two instances are tested below.  For a co-rotating pair with initial
+core radius $a_0$, separation $b$, viscosity $\nu$, the Lamb--Oseen core
+grows diffusively, $a(t)=\sqrt{a_0^2+4\nu t}$, so the merger-onset forecast
+issued at $t=0$ is
+\begin{equation}
+t_{\mathrm{pred}}=\frac{(\chi_c b)^2-a_0^2}{4\nu},
+\qquad
+t_{\mathrm{pred}}\in
+\Bigl[\tfrac{(0.20\,b)^2-a_0^2}{4\nu},\ \tfrac{(0.25\,b)^2-a_0^2}{4\nu}\Bigr]
+\label{eq:mergerpred}
+\end{equation}
+with the band inherited from the literature spread of $\chi_c$.  For a
+saturated shear-layer vortex with coherence decaying as
+$\gamma(t)=\gamma_{\mathrm{sat}}e^{-(t-t_{\mathrm{sat}})/\tau_{\mathrm{dec}}}$,
+the turbulence-onset forecast is
+$t_{\mathrm{turb}}=t_{\mathrm{sat}}
++\tau_{\mathrm{dec}}\ln(\gamma_{\mathrm{sat}}/\gamma_{\mathrm{crit}})$.
+Field-value prediction requires integrating the full equations; event
+prediction requires only the criterion and the law---this asymmetry is the
+practical payoff of the event layer.
+
+% =====================================================================
+\section{Evaluation protocol and falsification}
+\label{sec:metrics}
+% =====================================================================
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{llll}
+\toprule
+ & Metric & Estimator & Tests \\
+\midrule
+$M_1$ & reconstruction fidelity & $\erec$ of \eqref{eq:recbound} &
+prop.~\ref{prop:antiblind} \\
+$M_2$ & information retention & $R_I=1-\erec^2$ vs.\ baselines &
+gain over moments \\
+$M_3$ & classification skill & AUROC, $F_1$, accuracy of
+def.~\ref{def:classifier} & manifold separation \\
+$M_4$ & event-rate consistency & tracked counts vs.\ kernel prediction &
+closure quality \\
+$M_5$ & cross-method agreement & Jaccard overlap of catalogues matched in
+$(\xv,\kv,\omega,\text{type})$ & SC objectivity \\
+$M_6$ & boundary skill & hit rate / RMSE vs.\ independent truth &
+interface products \\
+$M_7$ & event-forecast skill & in-band hit, \emph{interval width},
+midpoint error; skill vs.\ persistence & forecasts \eqref{eq:mergerpred} \\
+\bottomrule
+\end{tabular}
+\caption{Evaluation protocol.  $M_3$ uses threshold-free ROC analysis
+rather than bimodality alone (real spectra may be continuous); $M_5$
+matches on four attribute groups, not position alone; $M_7$ always reports
+the prediction-interval width alongside the hit, since a wide band makes a
+hit cheap.}
+\label{tab:metrics}
+\end{table}
+
+Table~\ref{tab:metrics} defines the protocol.  The framework is falsified
+as useful if any of the following holds on data within its stated validity
+domain: $M_1$ no better than a shuffled-position baseline on
+structure-dominated flows (position/phase carry no gain); $M_3$ shows no
+wave--vortex separability on known mixtures; kernels calibrated at one
+parameter set fail $M_4$ systematically at neighbouring sets; $M_5$ stays
+low across detection algorithms (carriers are algorithmic artefacts); $M_7$
+does not beat persistence/climatology.  These clauses distinguish the
+framework from an unfalsifiable re-description.
+
+% =====================================================================
+\section{Numerical experiments}
+\label{sec:experiments}
+% =====================================================================
+
+Five experiment families test the framework: a truth-known classification
+benchmark with array/noise stress tests; the blindness/reconstruction
+programme against modal baselines; controlled degradation with ROC
+analysis; a Kelvin--Helmholtz DNS; and merger forecasting across parameter
+sets.  All figures and numbers regenerate from the released code
+(appendix~\ref{app:code}); DNS details are in appendix~\ref{app:numerics}.
+
+\subsection{Manifold classification and Doppler self-calibration}
+\label{sec:exp-classify}
+
+The benchmark field $u(x,t)$ ($512\times512$; $L_x=T=64$) superposes four
+wave components placed \emph{exactly} on the laboratory-frame dispersion
+curve $\omega=\disp(k)+Uk$ with $\disp(k)=Nk/\sqrt{k^2+m^2}$ ($N=2$,
+$m=1$), three frozen vortical components advected at $U=0.5$ (hence on
+$\omega=Uk$), and $25\%$ noise; ground truth is known by construction.
+The pipeline is blind: 2-D FFT $\to$ seven strongest peaks $\to$ ridge-slope
+self-calibration \eqref{eq:doppler} $\to$ intrinsic frequencies $\to$
+classification (def.~\ref{def:classifier}).
+
+Figure~\ref{fig:manifold} shows the result.  Self-calibration returns
+$\hat U=0.513$ ($2.6\%$ error) with no external current information; all
+seven peaks classify correctly ($100\%$), with manifold distances
+$\delta\approx0.11$ on the assigned side---deep inside the
+manifolds---versus order-one-or-larger on the rejected side.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_manifold.png}
+\caption{Truth-known benchmark.  (a) Synthetic $u(x,t)$.  (b) $(k,\omega)$
+power spectrum with the self-calibrated dispersion manifold and advection
+ridge; circles/squares mark peaks classified wave/vortex (all correct).
+(c) Per-peak distances to the two manifolds; the assigned side is smaller
+by one to two orders of magnitude.}
+\label{fig:manifold}
+\end{figure}
+
+\subsection{Sensor sparsity, noise and aliasing}
+\label{sec:exp-array}
+
+The same truth is then observed through line arrays of $N_s\in\{16,24,32,
+48,64,128\}$ sensors spanning the fixed aperture (so spacing, hence
+$k_{\mathrm{Nyq}}=\pi N_s/L_x$, varies) at signal-to-noise ratios
+$\{\infty,10,3,1\}$.  Accuracy is scored over the truths resolvable at each
+spacing.  Figure~\ref{fig:array} maps the outcome onto the sampling theorem.
+Whenever all in-band truths sit comfortably inside the resolvable rectangle
+($N_s\geq48$), classification is $100\%$ at \emph{every} tested SNR down to
+$1$, and self-calibration errors stay below a few percent: the
+$(k,\omega)$-manifold structure is strikingly noise-robust because
+classification uses peak \emph{coordinates}, not amplitudes.  The failures
+are equally instructive.  At $N_s=24$ the component $k=1.1$ lies at $93\%$
+of Nyquist and out-of-band components fold to
+$k_{\mathrm{alias}}=2k_{\mathrm{Nyq}}-k$ on top of in-band peaks; accuracy
+drops to $67\%$ \emph{even without noise}.  At $N_s=32$ the borderline
+component $k=1.4$ ($89\%$ of Nyquist) fails only when noise is added.
+Aliasing, not noise, is the binding constraint---exactly the anti-aliasing
+margin called for in \S\ref{sec:sampling}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig3_array.png}
+\caption{Array stress test.  (a) Classification accuracy over resolvable
+truths and (b) Doppler self-calibration error, versus sensor count
+(columns; with number of resolvable truths) and SNR (rows).  Performance is
+perfect once truths sit inside the resolvable domain with margin
+($N_s\geq48$) even at SNR $=1$; the $N_s=24,32$ failures occur at
+$\gtrsim90\%$ of Nyquist where out-of-band energy aliases onto in-band
+peaks---noise is not the binding constraint, aliasing is.}
+\label{fig:array}
+\end{figure}
+
+\subsection{Blindness confirmed; reconstruction versus modal baselines}
+\label{sec:exp-recon}
+
+\paragraph{Fibre degeneracy at machine precision.}
+A synthetic shear-layer snapshot (mean $\tanh$ profile, six Gabor packets,
+three vortices, $6\%$ noise; figure~\ref{fig:blind}) is compared with the
+same realisation whose fluctuations are cyclically shifted by $s=97$ grid
+points.  The mean and variance profiles change by at most
+$1.8\times10^{-15}$ and $1.9\times10^{-16}$---machine
+precision---while the two fields differ instantaneously by $142\%$ of the
+fluctuation norm: theorem~\ref{thm:blindness} realised on data.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_blindness.png}
+\caption{Averaging blindness on data.  (a,b) Two realisations whose
+fluctuations differ by a shift of $97$ grid points.  (c,d) Their mean and
+variance profiles coincide to machine precision ($1.8\times10^{-15}$,
+$1.9\times10^{-16}$) while the instantaneous $L^2$ distance is $142\%$ of
+the fluctuation norm.}
+\label{fig:blind}
+\end{figure}
+
+\paragraph{Reconstruction benchmark.}
+A space--time field ($512\times256$) of three dispersive wave packets
+(group velocities from $\disp'$) and two advected vortical lumps plus $5\%$
+noise is represented four ways at matched mode counts
+$M\in\{1,\dots,64\}$: POD (the per-mode-optimal linear basis), exact DMD
+with amplitudes least-squares fitted over snapshots, best-$M$ Fourier
+coefficients, and SEFT matching pursuit on a Gabor dictionary with phases
+read from $\arg Z$.  Figure~\ref{fig:recon} reports both the conventional
+error-versus-$M$ curve and the error-versus-\emph{parameter-budget} curve,
+the latter being the fair currency for a parametric catalogue (one POD mode
+of this field costs $N_x{+}N_t{+}1=769$ scalars; one SC costs nine).
+
+Three results stand out.  (i) Per mode, POD is best---necessarily so, as
+the $L^2$-optimal basis ($\varepsilon=0.49$ at $M=16$ against $0.71$ for
+MP)---and DMD is worst ($\varepsilon\geq0.73$ throughout): translating
+localised packets excite a continuum of linear modes, the classical failure
+mode of DMD on advection-dominated data.  (ii) Per scalar, the ordering
+reverses decisively: at a budget of $576$ scalars ($64$ atoms) MP reaches
+$\erec=0.40$, a budget at which POD cannot afford a single mode; POD needs
+$\sim\!1.2\times10^4$ scalars to reach comparable error, a gap of $1.3$
+orders of magnitude (figure~\ref{fig:recon}b,e,f).  (iii) The
+shuffled-position control of \S\ref{sec:exp-classify}'s companion test
+(same atom spectra, randomised positions and phases) stalls at
+$\varepsilon=0.93$, confirming that the gain is carried by the fibre
+coordinates---position and phase---exactly as
+corollary~\ref{cor:antiblind} demands, and not by atom count.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig4_reconstruction.png}
+\caption{Reconstruction benchmark.  (a) Error versus mode/atom count: POD
+is per-mode optimal; DMD fails on translating packets (continuous
+spectrum); MP sits between Fourier and POD.  (b) Error versus parameter
+budget: at $576$ scalars MP attains $\erec=0.40$ where POD cannot afford
+one mode; POD requires $\sim\!10^4$ scalars for comparable error.
+(c) MP residual decay with phases from $\arg Z$.  (d--f) Truth, POD with
+$4$ modes ($3076$ scalars, $\varepsilon=0.83$), MP with $64$ atoms ($576$
+scalars, $\varepsilon=0.40$): the tilted wave ridges and localised lumps
+survive only in the phase-preserving catalogue.}
+\label{fig:recon}
+\end{figure}
+
+\subsection{Graceful degradation under nonlinearity}
+\label{sec:exp-degradation}
+
+Validity conditions (remark~\ref{rmk:validity}) are stress-tested by
+injecting controlled nonlinearity: wave carriers receive instantaneous
+frequency jitter of amplitude $\epsilon\,\disp(k)$ and vortical advection
+is modulated by $\epsilon U$, for
+$\epsilon\in\{0,0.1,0.2,0.3,0.45\}$ with six random realisations each
+($42$ peaks per level).  Figure~\ref{fig:degradation} and
+table~\ref{tab:auroc} summarise the outcome.  The mean wave-side manifold
+distance grows monotonically ($0.11\to0.83\to1.57\to2.78\to3.29$),
+functioning as the promised continuous nonlinearity gauge.  Hard
+classification stays error-free through $\epsilon=0.1$ and degrades to
+$14$--$19\%$ beyond; the \textsf{mixed} class absorbs a quarter to a third
+of would-be errors at strong nonlinearity (abstention reaching $33\%$),
+and the threshold-free skill remains high throughout:
+AUROC $=1.0,1.0,0.945,0.901,0.927$ and $F_1\geq0.87$ at all levels.  The
+residual confusions occur where jittered peaks genuinely approach the
+wrong manifold---physically real ambiguity, which is precisely what a
+confidence-graded label should expose rather than hide.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lccccc}
+\toprule
+nonlinearity $\epsilon$ & 0 & 0.10 & 0.20 & 0.30 & 0.45\\
+\midrule
+AUROC & 1.000 & 1.000 & 0.945 & 0.901 & 0.927\\
+$F_1$ & 1.000 & 1.000 & 0.923 & 0.867 & 0.909\\
+hard error & 0 & 0 & 0.119 & 0.190 & 0.143\\
+error with \textsf{mixed} class & 0 & 0 & 0.095 & 0.143 & 0.119\\
+abstention (\textsf{mixed}) & 0 & 0.024 & 0.095 & 0.333 & 0.333\\
+$\langle\delta_{\mathrm{wave}}\rangle$ & 0.11 & 0.83 & 1.57 & 2.78 & 3.29\\
+\bottomrule
+\end{tabular}
+\caption{Classifier skill under controlled nonlinearity ($M_3$;
+$42$ peaks per level).  Threshold-free AUROC stays $\geq0.90$; the mean
+manifold distance is a monotone nonlinearity gauge; the \textsf{mixed}
+class converts forced errors into flagged abstentions.}
+\label{tab:auroc}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig5_degradation.png}
+\caption{Graceful degradation.  (a) Minimum manifold-distance distributions
+broaden with nonlinearity.  (b) $\langle\delta_{\mathrm{wave}}\rangle$
+grows monotonically---a continuous degradation indicator.  (c) Hard error,
+error with the \textsf{mixed} class, and abstention fraction.  (d) ROC
+curves; AUROC in table~\ref{tab:auroc}.}
+\label{fig:degradation}
+\end{figure}
+
+\subsection{Kelvin--Helmholtz DNS: generation and the pairing event}
+\label{sec:exp-kh}
+
+A pseudospectral DNS (vorticity form, $256^2$, $2/3$ dealiased, RK4;
+appendix~\ref{app:numerics}) evolves a double $\tanh$ shear layer with
+$\delta=0.222$ so that the most amplified mode is $k_x^\ast=2$
+\citep{michalke1964}, at $Re=U_0\delta/\nu\approx1.1\times10^3$, seeded
+with $10^{-3}$ broadband noise, to $t=60$.  This flow is the canonical
+laboratory of coherent-structure dynamics
+\citep{brown1974,winant1974,ho1984}.
+
+\emph{Linear stage (generation).}  The $k_x=2$ modal energy grows
+exponentially with fitted rate $\sigma_{\mathrm{fit}}=0.788\,U_0/\delta$
+against the inviscid \citet{michalke1964} value $0.853$: a $-7.7\%$
+deviation consistent with finite Reynolds number, finite-amplitude seeding
+and the double-layer geometry (figure~\ref{fig:kh}e).  The instability
+acts as the generation source of carriers, with injection wavenumber and
+rate inherited from stability theory rather than postulated.
+
+\emph{Pairing (fusion).}  Saturation occurs at $t_{\mathrm{sat}}=12.5$;
+immediately after, the subharmonic overtakes the fundamental---the
+signature of pairing \citep{winant1974,pierrehumbert1982,kraichnan1967}.
+Four independent timings of the event are compared in
+table~\ref{tab:pairing} and figure~\ref{fig:kh}f,g: the SEFT spectral-peak
+shift $k_{\mathrm{peak}}:2\to1$ ($t=13.0$); the Fourier modal-energy
+crossover $E_1>E_2$ ($t=13.5$); a sliding-window DMD whose leading dynamic
+mode's wavenumber content flips ($t=13.0$); and the topological completion
+when two vorticity cores amalgamate into one ($t=18.0$).  The three
+spectral estimators agree to within half a time unit on the \emph{onset};
+core amalgamation \emph{completes} five units later after co-rotation---the
+same onset/completion structure quantified independently in
+\S\ref{sec:exp-merger}.  The pairing registers as one countable fusion
+event, $\Pi_{\mathrm{ev}}<0$ at the large scales: the inverse transfer is
+here an audited event, not an inferred statistic.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+estimator & SEFT $k_{\mathrm{peak}}$ & energy crossover & windowed DMD &
+core count (completion)\\
+\midrule
+pairing time & 13.0 & 13.5 & 13.0 & 18.0\\
+\bottomrule
+\end{tabular}
+\caption{Pairing-event timing in the KH DNS.  Three spectral estimators
+agree on onset to $\pm0.5$; topological completion lags by $5$ time units
+of co-rotation.  $t_{\mathrm{sat}}=12.5$;
+$\sigma_{\mathrm{fit}}/\sigma^\ast_{\mathrm{Michalke}}=0.788/0.853$
+($-7.7\%$).}
+\label{tab:pairing}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig6_kh.png}
+\caption{Kelvin--Helmholtz DNS.  Top: upper-layer vorticity through
+roll-up, pairing and the merged state.  (e) Modal energies with fitted
+growth versus \citet{michalke1964}.  (f) Spectral peak and robust core
+count with the four event timings of table~\ref{tab:pairing}.
+(g) Windowed-DMD leading-mode wavenumber-content ratio; its sustained
+crossing of unity dates the onset independently.}
+\label{fig:kh}
+\end{figure}
+
+\subsection{Event-level forecasting: vortex merger across parameter sets}
+\label{sec:exp-merger}
+
+The forecast \eqref{eq:mergerpred} is tested on three co-rotating
+Lamb--Oseen pairs spanning initial ratios and viscosities
+(table~\ref{tab:merger}).  Each forecast is issued \emph{at $t=0$} from
+$(a_0,b_0,\nu)$ alone; the DNS then runs blind.  Observed onsets (smoothed
+separation falling persistently below $0.95\,b_0$) land inside the
+predicted band in cases A and B; case C misses the upper edge by $12\%$,
+its implied critical ratio $a/b=0.249$ sitting at the top of the published
+range---a clean exposure of the known Reynolds-number dependence of
+$\chi_c$ \citep{meunier2002,cerretelli2003} and the obvious target for
+kernel calibration ($M_4$).  Following the $M_7$ protocol we report the
+interval widths: $\pm39\%$ of the midpoint in all cases---wide, honestly
+reflecting the criterion's literature spread; a persistence baseline
+forecasts no event at all, so even the wide-band forecast carries the full
+lead time ($9.8$--$17.2$ time units, $0.3$--$0.7$ rotation periods).
+Completion lags onset by $0.2$--$0.3$ rotation periods in every case,
+mirroring table~\ref{tab:pairing}.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lccccccc}
+\toprule
+case & $a_0/b_0$ & $\nu$ & predicted band & width & onset (obs.) &
+in band & completion\\
+\midrule
+A & 0.150 & $1.0\times10^{-3}$ & $[6.3,\,14.4]$ & $\pm39\%$ & 14.2 &
+\textbf{yes} & 20.6\\
+B & 0.150 & $1.0\times10^{-3}$ & $[4.4,\,10.0]$ & $\pm39\%$ & 9.8 &
+\textbf{yes} & 14.4\\
+C & 0.147 & $1.5\times10^{-3}$ & $[6.9,\,15.4]$ & $\pm38\%$ & 17.2 &
+no ($+12\%$) & 24.8\\
+\bottomrule
+\end{tabular}
+\caption{Merger forecasts issued at $t=0$ versus DNS ($M_7$).  Cases A, B
+verify in band; case C's implied critical ratio $0.249$ sits at the top of
+the published $\chi_c$ range, exposing its $Re$ dependence.  Band widths
+are reported per protocol; rotation periods are $28.4$, $19.7$, $44.4$, so
+completion lags onset by $0.2$--$0.3$ periods throughout.}
+\label{tab:merger}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig7_merger.png}
+\caption{Vortex-merger forecasting across three parameter sets.  Blue:
+core separation $d(t)$; green: fusion threshold $a(t)/\chi_c$ from the
+diffusive core-growth law; shaded: prediction band issued at $t=0$; purple:
+observed onset; red: completion.}
+\label{fig:merger}
+\end{figure}
+
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+% =====================================================================
+
+\subsection{Capabilities relative to existing methods}
+
+Table~\ref{tab:compare} answers the question every reader should ask: what
+does the integrated pipeline provide that its individual ancestors do not?
+No row is claimed as individually novel; the column is.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{lccccccc}
+\toprule
+capability & POD & DMD & SPOD & wavelet & $f$--$k$ & LCS & SEFT\\
+ & & & & ridge & spectra & & \\
+\midrule
+localised objects (position, scale) & -- & -- & -- & \checkmark & -- &
+\checkmark & \checkmark\\
+carrier frequency per object & -- & \checkmark & \checkmark & \checkmark &
+-- & -- & \checkmark\\
+carrier \emph{phase} retained & -- & (\checkmark) & -- & \checkmark & -- &
+-- & \checkmark\\
+objective wave/vortex/mixed label & -- & -- & -- & -- & (\checkmark) & -- &
+\checkmark\\
+works on sparse arrays & -- & -- & -- & \checkmark & \checkmark & -- &
+\checkmark\\
+no stationarity required & \checkmark & (\checkmark) & -- & \checkmark &
+-- & \checkmark & \checkmark\\
+parametric cost per object & -- & -- & -- & \checkmark & -- & -- &
+\checkmark (9)\\
+event grammar + forecasts & -- & -- & -- & -- & -- & -- & \checkmark\\
+falsification protocol & -- & -- & -- & -- & -- & -- & \checkmark\\
+per-mode $L^2$ optimality & \checkmark & -- & \checkmark & -- & -- & -- &
+--\\
+linear-operator spectrum & -- & \checkmark & \checkmark & -- & -- & -- &
+--\\
+material-transport skeleton & -- & -- & -- & -- & -- & \checkmark & --\\
+\bottomrule
+\end{tabular}
+\caption{Capability matrix (parentheses: partial).  The last three rows
+record what SEFT does \emph{not} provide and the established methods do;
+the framework is a complement, not a replacement.  POD remains per-mode
+optimal (\S\ref{sec:exp-recon}); DMD/SPOD remain the tools of choice for
+global linear dynamics on stationary data; LCS for transport.}
+\label{tab:compare}
+\end{table}
+
+\subsection{Limitations and scope}
+\label{sec:limitations}
+
+The validation here is synthetic and two-dimensional DNS; the following
+are open and stated as such.
+(i) \emph{Real-ocean complexity.}  Depth-varying $N(z)$, finite depth and
+vertical modes replace the continuous-$k_z$ dispersion relation
+\eqref{eq:branches} by a local-WKB or modal version; $k_z$ is often
+unobservable from sparse moorings, requiring a marginalised classifier;
+near-inertial waves, internal tides and eddies overlap spectrally
+\citep{garrett1975,polzin2011,torres2018}.
+(ii) \emph{Multivariate polarisation.}  The cross-spectral tensor
+$Z_aZ_b^\ast$ over $(u,v,w,\rho')$ and the corresponding
+polarisation-relation classifier should supersede single-component peaks at
+sea.
+(iii) \emph{Moving platforms} measure encounter frequency
+$\omega+\Uv_{\mathrm{tow}}\!\cdot\!\kv$; disambiguation needs multi-heading
+sampling or moored anchors.
+(iv) \emph{Event kernels} ($R_{\mathrm{f}},\Delta k_{\mathrm{f}}$, fission
+kernel, structural decay) are model closures awaiting calibration; the
+$\chi_c$ $Re$-dependence exposed by case~C is the first concrete item.
+(v) \emph{Fully developed structure-free turbulence} violates the sparsity
+premise of proposition~\ref{prop:antiblind}; the framework then offers no
+advantage and says so via $M_1$.
+(vi) The forecast bands of \S\ref{sec:exp-merger} are $\pm39\%$ wide;
+narrowing them \emph{is} the kernel-calibration programme.
+
+\subsection{Outlook: towards an event kinetics}
+
+The catalogue-plus-events layer suggests, but this paper does not claim, a
+kinetic superstructure: a phase-space density $f(\SC,t)$ transported along
+rays and exchanged by fusion/fission integrals of Smoluchowski type
+\citep{smoluchowski1916}, with formal moment closures recovering
+coarse-grained budgets in the spirit of kinetic theory
+\citep{pope2000,vallis2017}.  Everything in that direction---the master
+equation, any $H$-property, any Chapman--Enskog-style consistency with the
+averaged equations---is at present a \emph{model statement}, structurally
+analogous to but not derived with the rigour of gas kinetics, and is
+deferred to the event-dynamics paper of this series once kernels are
+calibrated against tracked DNS event statistics ($M_4$).
+
+% =====================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+% =====================================================================
+
+Averaging blindness is a theorem, not a metaphor: mean and stresses leave
+structure positions and carrier phases entirely unconstrained
+(theorem~\ref{thm:blindness}; verified to $10^{-15}$).  This paper has
+built and tested the diagnostic layer that retains those fibre
+coordinates.  Its elements---complex windowed coefficient with an explicit
+phase pathway, nine-attribute structural carriers with partition-of-unity
+bookkeeping and type-specific conservation anchors, manifold-distance
+wave/vortex/mixed classification with vectorial Doppler self-calibration,
+phase-preserving reconstruction, an event grammar with criterion-crossing
+forecasts, and a falsification protocol---are individually rooted in
+established methods and jointly constitute, to our knowledge, the first
+integrated, measurable, falsifiable pipeline of this kind.
+
+Quantitatively: classification is exact on truth-known data with
+self-calibrated Doppler correction ($2.6\%$); it survives sensor sparsity
+and SNR $=1$ wherever the sampling theorem says it should, and fails by
+aliasing exactly where it should not; threshold-free skill stays at
+AUROC $\geq0.90$ under strong synthetic nonlinearity with an abstaining
+\textsf{mixed} class; phase-preserving reconstruction reaches
+$\erec=0.40$ at $576$ scalars, one-plus orders of magnitude below the
+budget POD requires, while POD retains per-mode optimality; a KH DNS
+reproduces the \citet{michalke1964} growth rate within $7.7\%$ and dates
+the pairing event consistently across three estimators with topological
+completion lagging by five units; and merger forecasts issued at $t=0$
+verify in band for two of three parameter sets with the third exposing the
+$Re$ dependence of the merging criterion---reported with $\pm39\%$
+interval widths per protocol.
+
+The framework is a proof of concept.  Its stated validity domain is
+structure-dominated flow observed within a resolvable space--time aperture;
+its falsification clauses are explicit; its code is open
+(appendix~\ref{app:code}).  The two sequels are mapped: a real-data
+catalogue paper (sparse mooring arrays, multivariate polarisation,
+metrics $M_3,M_5,M_6$ against independent ocean truth) and an
+event-dynamics paper (kernel calibration, $M_4$, and only then any kinetic
+superstructure).
+
+\paragraph{Acknowledgements.} [To be completed.]
+
+\paragraph{Declaration of interests.} The authors report no conflict of
+interest.
+
+% =====================================================================
+\appendix
+% =====================================================================
+
+\section{Proof of theorem~\ref{thm:blindness}}
+\label{app:proof}
+
+The $x$-average of any $x$-shifted field equals that of the unshifted
+field, $\overline{\uv'(\,\cdot-s)}^{\,x}=\overline{\uv'}^{\,x}=0$, and
+likewise for every single-point product
+$\overline{u_i'(\,\cdot-s)\,u_j'(\,\cdot-s)}^{\,x}
+=\overline{u_i'u_j'}^{\,x}$, since the shift is a measure-preserving
+bijection of the averaging domain.  Hence
+$\mathfrak{R}[\uv_s]=\mathfrak{R}[\uv_0]$ for all $s$.  For the distance,
+$\|\uv_s-\uv_0\|_2^2
+=2\|\uv'\|_2^2\bigl[1-C(s)\bigr]$ with
+$C(s)=\langle\uv'(\,\cdot-s),\uv'\rangle/\|\uv'\|_2^2$, and $C(s)\to0$
+beyond the correlation length. \hfill$\square$
+
+\section{Algorithms}
+\label{app:algos}
+
+\paragraph{SC extraction and classification.}
+(1) Form $Z$ by windowed space--time transform of each record block;
+(2) detect local maxima of $|Z|^2$; read
+$(\xv_\alpha,\sigma_\alpha,\kv_\alpha,\omega_\alpha)$ from peak coordinates
+and widths, $\theta_\alpha=\arg Z$ at the peak,
+$\mathcal{E}_\alpha$ from the integrated peak power, $\gamma_\alpha$ from
+one minus normalised peak-region spectral entropy;
+(3) self-calibrate $\Uv$ by the slope scan plus inlier least squares of
+\eqref{eq:doppler};
+(4) classify by def.~\ref{def:classifier}, including the \textsf{mixed}
+tests \eqref{eq:mixed};
+(5) allocate $(m_\alpha,\bm p_\alpha)$ through the partition
+\eqref{eq:partition}; attach type anchors
+\eqref{eq:waveanchors}--\eqref{eq:vortexanchors};
+(6) associate peaks across blocks (gated nearest neighbour in
+$(\xv,\kv,\omega)$) to obtain lifetimes and event counts.
+
+\paragraph{Matching pursuit (reconstruction).}
+Iterate: global FFT of the residual locates the dominant
+$(\kv,\omega)$; a Gaussian band-pass around it yields the analytic field
+whose magnitude maximum gives the centre and whose argument gives
+$\theta$; the envelope scale is chosen among a small set to maximise
+captured energy; the amplitude is the least-squares projection; subtract
+and record the nine scalars.  Convergence at the best-$M$-term rate up to
+dictionary-coherence constants follows \citet{mallat1993}.
+
+\section{Numerical methods}
+\label{app:numerics}
+
+The DNS solves the 2-D vorticity equation
+$\partial_t\omega+\uv\!\cdot\!\nabla\omega=\nu\nabla^2\omega$
+pseudospectrally on $[0,2\pi)^2$ (rfft2 storage, $2/3$ dealiasing,
+explicit RK4, $\Delta t=10^{-2}$).  \emph{KH case}: double layer
+$U(z)=U_0[\tanh\frac{z-z_1}{\delta}-\tanh\frac{z-z_2}{\delta}-1]$ with
+$\delta=0.2223$ so $k^\ast\delta=0.4446$ \citep{michalke1964} gives
+$k_x^\ast=2$; $256^2$; $\nu=2\times10^{-4}$ ($Re\approx1112$); broadband
+$10^{-3}$ vorticity noise at $|\kv|\leq8$; growth fitted on
+$E_2\in[10^{-7},10^{-3}]E_2^{\max}$.  Robust core counting labels
+$\omega<0.45\,\omega_{\min}$ within $|z-z_1|<5\delta$, merges
+periodic-boundary fragments and keeps components $\geq25\%$ of the largest.
+Windowed DMD uses $12$-snapshot windows (stride $2$, rank $6$), the
+leading mode selected by amplitude $\times$ growth, its $k_x$ content by
+row FFT.  \emph{Merger cases}: two Lamb--Oseen vortices,
+$\omega=\sum\Gamma/(\pi a_0^2)\,e^{-r^2/a_0^2}$, $192^2$, parameters of
+table~\ref{tab:merger}; onset detected as the $5$-sample-smoothed
+separation persistently below $0.95\,b_0$; completion as single-peak
+labelling.  Runtimes: KH $\sim$100\,s, each merger $\sim$30\,s on one CPU
+core.
+
+\section{Code and data availability}
+\label{app:code}
+
+A reference implementation (Python/NumPy/SciPy, MIT licence) reproducing
+every figure and number in this paper from a single command is released at
+\texttt{github.com/[org]/seft} (archived DOI to be minted on acceptance).
+The package contains the pseudospectral solver, the $Z$/peak/classifier
+pipeline, matching pursuit with POD/DMD/Fourier baselines, the metric
+estimators of table~\ref{tab:metrics}, and \texttt{experiments/run\_all.py}
+mapping one function to each figure; total runtime $\approx5$ minutes on a
+single core.  All quoted numbers are written to
+\texttt{paper/results\_paper.json} by the same run.
+
+% =====================================================================
+\begin{thebibliography}{60}
+\setlength{\itemsep}{1pt}
+
+\bibitem[Bartello(1995)]{bartello1995}
+Bartello, P. 1995 Geostrophic adjustment and inverse cascades in rotating
+stratified turbulence. \emph{J. Atmos. Sci.} \textbf{52}, 4410--4428.
+
+\bibitem[Berkooz \emph{et~al.}(1993)]{berkooz1993}
+Berkooz, G., Holmes, P. \& Lumley, J.~L. 1993 The proper orthogonal
+decomposition in the analysis of turbulent flows. \emph{Annu. Rev. Fluid
+Mech.} \textbf{25}, 539--575.
+
+\bibitem[Bretherton \& Garrett(1968)]{bretherton1968}
+Bretherton, F.~P. \& Garrett, C. J.~R. 1968 Wavetrains in inhomogeneous
+moving media. \emph{Proc. R. Soc. Lond.} A \textbf{302}, 529--554.
+
+\bibitem[Brown \& Roshko(1974)]{brown1974}
+Brown, G.~L. \& Roshko, A. 1974 On density effects and large structure in
+turbulent mixing layers. \emph{J. Fluid Mech.} \textbf{64}, 775--816.
+
+\bibitem[B\"uhler \emph{et~al.}(2014)]{buhler2014}
+B\"uhler, O., Callies, J. \& Ferrari, R. 2014 Wave--vortex decomposition of
+one-dimensional ship-track data. \emph{J. Fluid Mech.} \textbf{756},
+1007--1026.
+
+\bibitem[Cerretelli \& Williamson(2003)]{cerretelli2003}
+Cerretelli, C. \& Williamson, C. H.~K. 2003 The physical mechanism for
+vortex merging. \emph{J. Fluid Mech.} \textbf{475}, 41--77.
+
+\bibitem[Cohen(1989)]{cohen1989}
+Cohen, L. 1989 Time--frequency distributions---a review. \emph{Proc. IEEE}
+\textbf{77}, 941--981.
+
+\bibitem[Daubechies(1992)]{daubechies1992}
+Daubechies, I. 1992 \emph{Ten Lectures on Wavelets}. SIAM.
+
+\bibitem[Farge(1992)]{farge1992}
+Farge, M. 1992 Wavelet transforms and their applications to turbulence.
+\emph{Annu. Rev. Fluid Mech.} \textbf{24}, 395--458.
+
+\bibitem[Ferrari \& Wunsch(2009)]{ferrari2009}
+Ferrari, R. \& Wunsch, C. 2009 Ocean circulation kinetic energy:
+reservoirs, sources, and sinks. \emph{Annu. Rev. Fluid Mech.} \textbf{41},
+253--282.
+
+\bibitem[Gabor(1946)]{gabor1946}
+Gabor, D. 1946 Theory of communication. \emph{J. Inst. Electr. Eng.}
+\textbf{93}, 429--457.
+
+\bibitem[Garrett \& Munk(1975)]{garrett1975}
+Garrett, C. \& Munk, W. 1975 Space--time scales of internal waves: a
+progress report. \emph{J. Geophys. Res.} \textbf{80}, 291--297.
+
+\bibitem[Haller(2015)]{haller2015}
+Haller, G. 2015 Lagrangian coherent structures. \emph{Annu. Rev. Fluid
+Mech.} \textbf{47}, 137--162.
+
+\bibitem[Haller \& Yuan(2000)]{haller2000}
+Haller, G. \& Yuan, G. 2000 Lagrangian coherent structures and mixing in
+two-dimensional turbulence. \emph{Physica} D \textbf{147}, 352--370.
+
+\bibitem[Ho \& Huerre(1984)]{ho1984}
+Ho, C.-M. \& Huerre, P. 1984 Perturbed free shear layers. \emph{Annu. Rev.
+Fluid Mech.} \textbf{16}, 365--424.
+
+\bibitem[Hunt \emph{et~al.}(1988)]{hunt1988}
+Hunt, J. C.~R., Wray, A.~A. \& Moin, P. 1988 Eddies, streams, and
+convergence zones in turbulent flows. \emph{Center for Turbulence Research
+Rep.} CTR-S88, 193--208.
+
+\bibitem[Hussain(1986)]{hussain1986}
+Hussain, A. K. M.~F. 1986 Coherent structures and turbulence. \emph{J.
+Fluid Mech.} \textbf{173}, 303--356.
+
+\bibitem[Jeong \& Hussain(1995)]{jeong1995}
+Jeong, J. \& Hussain, F. 1995 On the identification of a vortex. \emph{J.
+Fluid Mech.} \textbf{285}, 69--94.
+
+\bibitem[Kraichnan(1967)]{kraichnan1967}
+Kraichnan, R.~H. 1967 Inertial ranges in two-dimensional turbulence.
+\emph{Phys. Fluids} \textbf{10}, 1417--1423.
+
+\bibitem[Le~Diz\`es \& Verga(2002)]{ledizes2002}
+Le~Diz\`es, S. \& Verga, A. 2002 Viscous interactions of two co-rotating
+vortices before merging. \emph{J. Fluid Mech.} \textbf{467}, 389--410.
+
+\bibitem[Lien \& M\"uller(1992)]{lien1992}
+Lien, R.-C. \& M\"uller, P. 1992 Normal-mode decomposition of small-scale
+oceanic motions. \emph{J. Phys. Oceanogr.} \textbf{22}, 1583--1595.
+
+\bibitem[Lilly \& Olhede(2010)]{lilly2010}
+Lilly, J.~M. \& Olhede, S.~C. 2010 On the analytic wavelet transform.
+\emph{IEEE Trans. Inf. Theory} \textbf{56}, 4135--4156.
+
+\bibitem[Lumley(1967)]{lumley1967}
+Lumley, J.~L. 1967 The structure of inhomogeneous turbulent flows. In
+\emph{Atmospheric Turbulence and Radio Wave Propagation} (ed. A.~M. Yaglom
+\& V.~I. Tatarsky), pp. 166--178. Nauka.
+
+\bibitem[Mallat \& Zhang(1993)]{mallat1993}
+Mallat, S.~G. \& Zhang, Z. 1993 Matching pursuits with time--frequency
+dictionaries. \emph{IEEE Trans. Signal Process.} \textbf{41}, 3397--3415.
+
+\bibitem[McWilliams(2016)]{mcwilliams2016}
+McWilliams, J.~C. 2016 Submesoscale currents in the ocean. \emph{Proc. R.
+Soc.} A \textbf{472}, 20160117.
+
+\bibitem[Meunier \emph{et~al.}(2002)]{meunier2002}
+Meunier, P., Ehrenstein, U., Leweke, T. \& Rossi, M. 2002 A merging
+criterion for two-dimensional co-rotating vortices. \emph{Phys. Fluids}
+\textbf{14}, 2757--2766.
+
+\bibitem[Michalke(1964)]{michalke1964}
+Michalke, A. 1964 On the inviscid instability of the hyperbolic-tangent
+velocity profile. \emph{J. Fluid Mech.} \textbf{19}, 543--556.
+
+\bibitem[M\"uller \emph{et~al.}(1986)]{muller1986}
+M\"uller, P., Holloway, G., Henyey, F. \& Pomphrey, N. 1986 Nonlinear
+interactions among internal gravity waves. \emph{Rev. Geophys.}
+\textbf{24}, 493--536.
+
+\bibitem[Pierrehumbert \& Widnall(1982)]{pierrehumbert1982}
+Pierrehumbert, R.~T. \& Widnall, S.~E. 1982 The two- and three-dimensional
+instabilities of a spatially periodic shear layer. \emph{J. Fluid Mech.}
+\textbf{114}, 59--82.
+
+\bibitem[Polzin \& Lvov(2011)]{polzin2011}
+Polzin, K.~L. \& Lvov, Y.~V. 2011 Toward regional characterizations of the
+oceanic internal wavefield. \emph{Rev. Geophys.} \textbf{49}, RG4003.
+
+\bibitem[Pope(2000)]{pope2000}
+Pope, S.~B. 2000 \emph{Turbulent Flows}. Cambridge University Press.
+
+\bibitem[Reynolds(1895)]{reynolds1895}
+Reynolds, O. 1895 On the dynamical theory of incompressible viscous fluids
+and the determination of the criterion. \emph{Phil. Trans. R. Soc. Lond.}
+A \textbf{186}, 123--164.
+
+\bibitem[Robinson(1991)]{robinson1991}
+Robinson, S.~K. 1991 Coherent motions in the turbulent boundary layer.
+\emph{Annu. Rev. Fluid Mech.} \textbf{23}, 601--639.
+
+\bibitem[Rowley \emph{et~al.}(2009)]{rowley2009}
+Rowley, C.~W., Mezi\'c, I., Bagheri, S., Schlatter, P. \& Henningson,
+D.~S. 2009 Spectral analysis of nonlinear flows. \emph{J. Fluid Mech.}
+\textbf{641}, 115--127.
+
+\bibitem[Schmid(2010)]{schmid2010}
+Schmid, P.~J. 2010 Dynamic mode decomposition of numerical and
+experimental data. \emph{J. Fluid Mech.} \textbf{656}, 5--28.
+
+\bibitem[Smith \& Waleffe(2002)]{smith2002}
+Smith, L.~M. \& Waleffe, F. 2002 Generation of slow large scales in forced
+rotating stratified turbulence. \emph{J. Fluid Mech.} \textbf{451},
+145--168.
+
+\bibitem[Smoluchowski(1916)]{smoluchowski1916}
+von~Smoluchowski, M. 1916 Drei Vortr\"age \"uber Diffusion, Brownsche
+Bewegung und Koagulation von Kolloidteilchen. \emph{Phys. Z.} \textbf{17},
+557--585.
+
+\bibitem[Sutherland(2010)]{sutherland2010}
+Sutherland, B.~R. 2010 \emph{Internal Gravity Waves}. Cambridge University
+Press.
+
+\bibitem[Taylor(1938)]{taylor1938}
+Taylor, G.~I. 1938 The spectrum of turbulence. \emph{Proc. R. Soc. Lond.}
+A \textbf{164}, 476--490.
+
+\bibitem[Torres \emph{et~al.}(2018)]{torres2018}
+Torres, H.~S., Klein, P., Menemenlis, D., Qiu, B., Su, Z., Wang, J.,
+Chen, S. \& Fu, L.-L. 2018 Partitioning ocean motions into balanced
+motions and internal gravity waves: a modeling study in anticipation of
+future space missions. \emph{J. Geophys. Res. Oceans} \textbf{123},
+8084--8105.
+
+\bibitem[Towne \emph{et~al.}(2018)]{towne2018}
+Towne, A., Schmidt, O.~T. \& Colonius, T. 2018 Spectral proper orthogonal
+decomposition and its relationship to dynamic mode decomposition and
+resolvent analysis. \emph{J. Fluid Mech.} \textbf{847}, 821--867.
+
+\bibitem[Vallis(2017)]{vallis2017}
+Vallis, G.~K. 2017 \emph{Atmospheric and Oceanic Fluid Dynamics}, 2nd edn.
+Cambridge University Press.
+
+\bibitem[Ville(1948)]{ville1948}
+Ville, J. 1948 Th\'eorie et applications de la notion de signal
+analytique. \emph{C\^ables et Transmission} \textbf{2}, 61--74.
+
+\bibitem[Whitham(1974)]{whitham1974}
+Whitham, G.~B. 1974 \emph{Linear and Nonlinear Waves}. Wiley.
+
+\bibitem[Wigner(1932)]{wigner1932}
+Wigner, E. 1932 On the quantum correction for thermodynamic equilibrium.
+\emph{Phys. Rev.} \textbf{40}, 749--759.
+
+\bibitem[Winant \& Browand(1974)]{winant1974}
+Winant, C.~D. \& Browand, F.~K. 1974 Vortex pairing: the mechanism of
+turbulent mixing-layer growth at moderate Reynolds number. \emph{J. Fluid
+Mech.} \textbf{63}, 237--255.
+
+\bibitem[Wunsch \& Ferrari(2004)]{wunsch2004}
+Wunsch, C. \& Ferrari, R. 2004 Vertical mixing, energy, and the general
+circulation of the oceans. \emph{Annu. Rev. Fluid Mech.} \textbf{36},
+281--314.
+
+\bibitem[Zhou \emph{et~al.}(1999)]{zhou1999}
+Zhou, J., Adrian, R.~J., Balachandar, S. \& Kendall, T.~M. 1999 Mechanisms
+for generating coherent packets of hairpin vortices in channel flow.
+\emph{J. Fluid Mech.} \textbf{387}, 353--396.
+
+\end{thebibliography}
+
+\end{document}
